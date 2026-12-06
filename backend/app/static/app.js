@@ -1,0 +1,248 @@
+/* newsperso — logique de l'interface */
+"use strict";
+
+const TOPIC_COLORS = {
+  "Économie": "var(--topic-economie)",
+  "Géopolitique & diplomatie": "var(--topic-geopolitique)",
+  "Conflits & sécurité": "var(--topic-conflits)",
+  "Société": "var(--topic-societe)",
+  "Science, tech & climat": "var(--topic-science)",
+};
+
+const TOPIC_ALIASES = {
+  "economie": "Économie",
+  "géopolitique": "Géopolitique & diplomatie",
+  "conflits": "Conflits & sécurité",
+  "societe": "Société",
+  "science": "Science, tech & climat",
+};
+
+function esc(value) {
+  const div = document.createElement("div");
+  div.textContent = value == null ? "" : String(value);
+  return div.innerHTML;
+}
+
+function normalizeTopic(topic) {
+  const raw = (topic || "Autre").trim();
+  const lower = raw.toLowerCase();
+  for (const [needle, canonical] of Object.entries(TOPIC_ALIASES)) {
+    if (lower.includes(needle)) return canonical;
+  }
+  for (const known of Object.keys(TOPIC_COLORS)) {
+    if (lower.includes(known.toLowerCase())) return known;
+  }
+  return raw;
+}
+
+function topicColor(topic) {
+  return TOPIC_COLORS[topic] || "var(--text-faint)";
+}
+
+function frenchDate(isoDate) {
+  const months = ["janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  return `${d} ${months[m - 1]} ${y}`;
+}
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const body = await response.json();
+      if (body && body.detail) detail = body.detail;
+    } catch (e) { /* corps non JSON */ }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+/* ---------- Bandeau ---------- */
+
+function showBanner(message, kind) {
+  const banner = document.getElementById("banner");
+  banner.className = kind === "info" ? "banner info" : "banner";
+  banner.textContent = message;
+}
+
+function hideBanner() {
+  const banner = document.getElementById("banner");
+  banner.className = "banner hidden";
+  banner.textContent = "";
+}
+
+/* ---------- Statut ---------- */
+
+let pollTimer = null;
+
+function setStatusPill(kind, label) {
+  const pill = document.getElementById("status-pill");
+  pill.className = `status-pill ${kind}`;
+  document.getElementById("status-text").textContent = label;
+}
+
+async function refreshStatus() {
+  let status;
+  try {
+    status = await api("/api/status");
+  } catch (e) {
+    setStatusPill("error", "API injoignable");
+    return;
+  }
+  hideBanner();
+
+  if (status.generating) {
+    setStatusPill("busy", "Génération en cours…");
+  } else if (status.last_error) {
+    setStatusPill("error", "Erreur de génération");
+    showBanner(`Dernière génération en échec : ${status.last_error}`);
+  } else if (status.next_run) {
+    const when = new Date(status.next_run);
+    const label = isNaN(when)
+      ? status.schedule
+      : when.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" });
+    setStatusPill("ok", `Prochaine édition : ${label}`);
+  } else {
+    setStatusPill("ok", `Programmée à ${status.schedule}`);
+  }
+
+  const btn = document.getElementById("btn-generate");
+  btn.disabled = Boolean(status.generating);
+  btn.innerHTML = status.generating
+    ? '<span class="spinner"></span><span class="btn-label">Génération…</span>'
+    : '<span class="btn-label">Générer maintenant</span>';
+
+  if (status.generating) {
+    if (!pollTimer) pollTimer = setInterval(refreshStatus, 2500);
+  } else if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+    await refreshEditions();
+  }
+}
+
+/* ---------- Éditions ---------- */
+
+let editions = [];
+let currentEditionId = null;
+
+async function refreshEditions() {
+  editions = await api("/api/editions");
+  const list = document.getElementById("editions-list");
+  list.innerHTML = "";
+  document.getElementById("empty-state").classList.toggle("hidden", editions.length > 0);
+
+  for (const edition of editions) {
+    const entry = document.createElement("button");
+    entry.className = "edition-entry" + (edition.id === currentEditionId ? " active" : "");
+    entry.innerHTML = `
+      <div class="entry-date">${esc(frenchDate(edition.edition_date))}</div>
+      <div class="entry-headline">${esc(edition.headline)}</div>`;
+    entry.addEventListener("click", () => selectEdition(edition.id));
+    list.appendChild(entry);
+  }
+
+  if (editions.length && !editions.some((e) => e.id === currentEditionId)) {
+    await selectEdition(editions[0].id);
+  } else if (!editions.length) {
+    document.getElementById("edition").classList.add("hidden");
+  }
+}
+
+async function selectEdition(id) {
+  currentEditionId = id;
+  document.querySelectorAll(".edition-entry").forEach((el) => el.classList.remove("active"));
+  const active = [...document.querySelectorAll(".edition-entry")].find(
+    (_, index) => editions[index] && editions[index].id === id
+  );
+  if (active) active.classList.add("active");
+
+  const edition = await api(`/api/editions/${id}`);
+  renderEdition(edition);
+}
+
+function renderEdition(edition) {
+  const container = document.getElementById("edition");
+  container.classList.remove("hidden");
+
+  const byTopic = new Map();
+  for (const item of edition.items) {
+    const topic = normalizeTopic(item.topic);
+    if (!byTopic.has(topic)) byTopic.set(topic, []);
+    byTopic.get(topic).push(item);
+  }
+
+  const essentialItems = edition.essential
+    .map((point) => `<li>${esc(point)}</li>`)
+    .join("");
+
+  let sections = "";
+  for (const [topic, items] of byTopic) {
+    const cards = items
+      .map(
+        (item) => `
+        <div class="article-card">
+          <h3>${esc(item.title)}</h3>
+          <p>${esc(item.summary)}</p>
+          <p class="source-line">Source : ${
+            item.source_url
+              ? `<a href="${esc(item.source_url)}" target="_blank" rel="noopener noreferrer">${esc(item.source_name || item.source_url)}</a>`
+              : esc(item.source_name || "source inconnue")
+          }</p>
+        </div>`
+      )
+      .join("");
+    sections += `
+      <section class="topic-section">
+        <div class="topic-header">
+          <span class="topic-chip" style="background:${topicColor(topic)}"></span>
+          <h2>${esc(topic)}</h2>
+        </div>
+        ${cards}
+      </section>`;
+  }
+
+  container.innerHTML = `
+    <header class="edition-header">
+      <p class="edition-date">${esc(frenchDate(edition.edition_date))}</p>
+      <h1 class="edition-headline">${esc(edition.headline)}</h1>
+    </header>
+    <div class="essential">
+      <h3>L'essentiel</h3>
+      <ol>${essentialItems}</ol>
+    </div>
+    ${sections}
+    <div class="explain">
+      <span class="explain-label">💡 Pour comprendre</span>
+      <h2>${esc(edition.explain_title)}</h2>
+      <p>${esc(edition.explain_body)}</p>
+    </div>
+    <footer class="edition-footer">
+      <span>Généré via ${esc(edition.provider)} · ${esc(edition.model)}</span>
+      <a href="/api/editions/${edition.id}/export.md" download>
+        <button class="btn-ghost">Exporter en Markdown</button>
+      </a>
+    </footer>`;
+}
+
+/* ---------- Génération ---------- */
+
+async function generate() {
+  try {
+    await api("/api/generate", { method: "POST" });
+  } catch (e) {
+    showBanner(`Impossible de lancer la génération : ${e.message}`);
+    return;
+  }
+  showBanner(
+    "Génération lancée : la collecte des flux et la synthèse prennent une à trois minutes (plus si le modèle local démarre à froid).",
+    "info"
+  );
+  await refreshStatus();
+}
+
+document.getElementById("btn-generate").addEventListener("click", generate);
+refreshStatus().then(refreshEditions);

@@ -1,0 +1,155 @@
+"""Tests de la synthèse LLM (Ollama et API Mistral)."""
+
+import json
+
+import httpx
+import pytest
+from app.llm import (
+    LLMAuthError,
+    build_prompt,
+    extract_json,
+    parse_digest,
+    summarize,
+)
+
+
+def _client_factory(transport: httpx.MockTransport):
+    real = httpx.AsyncClient
+
+    def factory(**kwargs):
+        return real(transport=transport, **kwargs)
+
+    return factory
+
+
+VALID_DIGEST = {
+    "headline": "Journée dense sur la scène internationale.",
+    "essential": ["Point un.", "Point deux.", "Point trois."],
+    "items": [
+        {
+            "topic": "Économie",
+            "title": "BCE : nouvelles tensions sur les taux",
+            "summary": "La BCE a signalé des tensions sur les marchés.",
+            "source_name": "Le Monde",
+            "source_url": "https://example.com/bce",
+        }
+    ],
+    "explain_title": "Qu'est-ce qu'un taux directeur ?",
+    "explain_body": "Un taux directeur est le taux auquel une banque centrale prête aux banques.",
+}
+
+
+def test_extract_json_plain() -> None:
+    assert extract_json(json.dumps(VALID_DIGEST)) == VALID_DIGEST
+
+
+def test_extract_json_fenced() -> None:
+    fenced = "```json\n" + json.dumps(VALID_DIGEST) + "\n```"
+    assert extract_json(fenced) == VALID_DIGEST
+
+
+def test_extract_json_with_surrounding_text() -> None:
+    wrapped = "Voici le résultat :\n" + json.dumps(VALID_DIGEST) + "\nBonne journée !"
+    assert extract_json(wrapped) == VALID_DIGEST
+
+
+def test_parse_digest() -> None:
+    digest = parse_digest(json.dumps(VALID_DIGEST))
+    assert digest.headline.startswith("Journée dense")
+    assert digest.items[0].source_url == "https://example.com/bce"
+
+
+def test_build_prompt_contains_items_and_limit() -> None:
+    prompt = build_prompt(["- source: X ; titre: Y"], max_items=7)
+    assert "- source: X ; titre: Y" in prompt
+    assert "7 informations" in prompt
+    assert "Pour comprendre" in prompt
+
+
+def _ollama_transport(content: str) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/chat"
+        body = json.loads(request.content)
+        assert body["format"] == "json"
+        return httpx.Response(200, json={"message": {"content": content}})
+
+    return httpx.MockTransport(handler)
+
+
+def _mistral_transport(content: str, status: int = 200) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if status != 200:
+            return httpx.Response(status)
+        assert request.url.path == "/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer test-key"
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}]}
+        )
+
+    return httpx.MockTransport(handler)
+
+
+async def test_summarize_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    transport = _ollama_transport(json.dumps(VALID_DIGEST))
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient",
+        _client_factory(transport),
+    )
+    digest = await summarize(
+        ["- source: X ; titre: Y"], 5, provider="ollama", ollama_url="http://fake:11434"
+    )
+    assert digest.items[0].title == "BCE : nouvelles tensions sur les taux"
+
+
+async def test_summarize_mistral(monkeypatch: pytest.MonkeyPatch) -> None:
+    transport = _mistral_transport(json.dumps(VALID_DIGEST))
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient",
+        _client_factory(transport),
+    )
+    digest = await summarize(
+        ["- source: X ; titre: Y"],
+        5,
+        provider="mistral",
+        mistral_api_key="test-key",
+    )
+    assert len(digest.essential) == 3
+
+
+async def test_summarize_mistral_requires_key() -> None:
+    with pytest.raises(LLMAuthError):
+        await summarize(["- source: X"], 5, provider="mistral", mistral_api_key="")
+
+
+async def test_summarize_rejects_auth_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    transport = _mistral_transport("", status=401)
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient",
+        _client_factory(transport),
+    )
+    with pytest.raises(LLMAuthError):
+        await summarize(
+            ["- source: X"], 5, provider="mistral", mistral_api_key="test-key"
+        )
+
+
+async def test_summarize_retries_on_invalid_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        content = (
+            "ceci n'est pas du json"
+            if calls["count"] == 1
+            else json.dumps(VALID_DIGEST)
+        )
+        return httpx.Response(200, json={"message": {"content": content}})
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert calls["count"] == 2
+    assert digest.headline.startswith("Journée dense")

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>newsperso — Newsletter Monde</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📰</text></svg>" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">📰</span>
+      <div>
+        <h1>newsperso</h1>
+        <p class="brand-sub">Votre briefing quotidien sur le monde</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div id="status-pill" class="status-pill" title="Chargement…">
+        <span class="dot"></span><span id="status-text">Chargement…</span>
+      </div>
+      <button id="btn-generate" class="btn-primary">
+        <span class="btn-label">Générer maintenant</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <h2 class="sidebar-title">Éditions</h2>
+      <nav id="editions-list" class="editions-list" aria-label="Liste des éditions"></nav>
+    </aside>
+
+    <section id="content" class="content">
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">🗞️</div>
+        <h2>Aucune édition pour l'instant</h2>
+        <p id="empty-help">
+          Cliquez sur <strong>Générer maintenant</strong> pour créer votre première
+          édition, ou attendez la prochaine parution programmée.
+        </p>
+      </div>
+      <article id="edition" class="edition hidden"></article>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

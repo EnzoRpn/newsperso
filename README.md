@@ -1,2 +1,143 @@
-# newsperso
-Test perso
+# newsperso 📰
+
+**Newsletter quotidienne d'actualité mondiale, 100 % locale, auto-hébergée sur votre PC Linux.**
+
+Chaque matin (7 h Europe/Paris par défaut), newsperso :
+
+1. **collecte** les dépêches du jour via des flux RSS publics — Le Monde, Le Figaro, La Tribune, The Guardian, BBC News (personnalisables) ;
+2. **sélectionne et synthétise** les informations les plus importantes grâce à un LLM (Ollama en local, ou l'API Mistral si vous préférez) : déduplication, classement par thème (Économie, Géopolitique & diplomatie, Conflits & sécurité, Société, Science/tech/climat), résumés de 2-3 phrases ;
+3. **ajoute un encadré pédagogique** « Pour comprendre » : un concept ou enjeu du jour expliqué simplement ;
+4. **publie l'édition** dans une interface web soignée, avec archives complètes, recherche visuelle par édition et export Markdown.
+
+Chaque information cite sa **source avec un lien vers l'article d'origine**.
+
+Aucune donnée ne sort de votre machine (mode Ollama) : ni vos lectures, ni vos archives.
+
+---
+
+## Installation rapide (Docker, recommandé)
+
+```bash
+git clone https://github.com/EnzoRpn/newsperso.git
+cd newsperso
+cp .env.example .env
+
+# 1) Démarrer l'application + le modèle local Ollama
+docker compose --profile ollama up -d --build
+
+# 2) Télécharger le modèle (une seule fois, ~4 Go)
+docker compose exec ollama ollama pull mistral
+```
+
+Ouvrez **http://localhost:8080** : la première édition est générée au démarrage, puis chaque matin à 7 h.
+
+> Votre RAM est le seul garde-fou : le modèle `mistral` en version quantisée Q4 consomme ~4-6 Go. Avec 8 Go de RAM réservables, c'est confortable. Pour une meilleure qualité rédactionnelle, `ollama pull mistral-small` (~14 Go) si vous avez la marge.
+
+### Sans le profil Ollama (Ollama déjà installé sur la machine hôte)
+
+```bash
+# dans .env : OLLAMA_URL=http://localhost:11434
+docker compose up -d --build
+```
+
+### Avec l'API Mistral au lieu d'Ollama
+
+Dans `.env` :
+
+```
+LLM_PROVIDER=mistral
+MISTRAL_API_KEY=votre-clé
+```
+
+Puis `docker compose up -d --build`.
+
+---
+
+## Installation bare-metal (sans Docker)
+
+```bash
+git clone https://github.com/EnzoRpn/newsperso.git
+cd newsperso
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+
+cp .env.example .env   # adaptez OLLAMA_URL=http://localhost:11434
+mkdir -p data
+
+uvicorn app.main:app --host 0.0.0.0 --port 8080   # depuis backend/
+```
+
+Service systemd exemple (`/etc/systemd/system/newsperso.service`) :
+
+```ini
+[Unit]
+Description=newsperso — newsletter mondiale quotidienne
+After=network-online.target
+
+[Service]
+User=votre-utilisateur
+WorkingDirectory=/opt/newsperso/backend
+EnvironmentFile=/opt/newsperso/.env
+Environment=DATA_DIR=/opt/newsperso/data
+ExecStart=/opt/newsperso/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+---
+
+## Configuration
+
+| Variable | Rôle | Défaut |
+| --- | --- | --- |
+| `LLM_PROVIDER` | `ollama` (local) ou `mistral` (API) | `ollama` |
+| `OLLAMA_URL` | URL du serveur Ollama | `http://ollama:11434` |
+| `OLLAMA_MODEL` | Modèle Ollama | `mistral` |
+| `MISTRAL_API_KEY` | Clé API Mistral (si `LLM_PROVIDER=mistral`) | — |
+| `MISTRAL_MODEL` | Modèle API Mistral | `mistral-medium-latest` |
+| `NEWSLETTER_HOUR` / `NEWSLETTER_MINUTE` | Heure de parution | `7` / `0` |
+| `NEWSLETTER_TIMEZONE` | Fuseau horaire | `Europe/Paris` |
+| `MAX_ITEMS` | Nombre max d'informations par édition (3-20) | `10` |
+| `GENERATE_ON_STARTUP` | Générer au démarrage si l'édition du jour manque | `true` |
+| `NEWS_FEEDS` | Flux personnalisés : `URL\|Média,URL\|Média` | Le Monde, Le Figaro, La Tribune, The Guardian, BBC News |
+| `DATA_DIR` | Répertoire de données (base SQLite) | `/data` |
+
+## Utilisation
+
+- **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
+- **Générer maintenant** : relance une édition immédiate (remplace celle du jour).
+- **Exporter** : chaque édition est téléchargeable en Markdown.
+- **Sauvegarde** : tout l'état tient dans `data/newsperso.db` — copiez ce fichier, c'est tout.
+
+## Développement
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt pytest pytest-asyncio
+pytest          # depuis la racine du dépôt
+```
+
+Structure :
+
+```
+backend/
+  app/
+    config.py      # configuration (env + .env)
+    feeds.py       # collecte RSS
+    llm.py         # synthèse LLM (Ollama / Mistral)
+    newsletter.py  # orchestration + rendu Markdown
+    database.py    # stockage SQLite
+    main.py        # API FastAPI + planificateur
+    static/        # interface web (HTML/CSS/JS)
+  tests/
+```
+
+## Roadmap idéale
+
+- Recherche plein texte dans les archives
+- Thème clair / personnalisation des couleurs
+- Podcast audio de l'édition (TTS local)
+- Envoi par e-mail en option (SMTP local)

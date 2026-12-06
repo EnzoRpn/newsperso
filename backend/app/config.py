@@ -1,0 +1,99 @@
+"""Configuration de newsperso, lue depuis l'environnement (fichier .env accepté)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_FEEDS = (
+    ("https://www.lemonde.fr/rss/une.xml", "Le Monde"),
+    ("https://www.lemonde.fr/international/rss_full.xml", "Le Monde"),
+    ("https://www.lemonde.fr/economie/rss_full.xml", "Le Monde"),
+    ("https://www.lefigaro.fr/rss/figaro_international.xml", "Le Figaro"),
+    ("https://www.lefigaro.fr/rss/figaro_economie.xml", "Le Figaro"),
+    ("https://www.latribune.fr/feed.xml", "La Tribune"),
+    ("https://www.theguardian.com/world/rss", "The Guardian"),
+    ("https://www.theguardian.com/uk/business/rss", "The Guardian"),
+    ("https://feeds.bbci.co.uk/news/world/rss.xml", "BBC News"),
+    ("https://feeds.bbci.co.uk/news/business/rss.xml", "BBC News"),
+)
+
+TOPICS = (
+    "Économie",
+    "Géopolitique & diplomatie",
+    "Conflits & sécurité",
+    "Société",
+    "Science, tech & climat",
+)
+
+
+def _load_dotenv(path: Path | None = None) -> None:
+    path = path or Path(os.environ.get("ENV_FILE", ".env"))
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+
+
+def _parse_feeds(raw: str) -> tuple[tuple[str, str], ...] | None:
+    parsed = []
+    for entry in raw.split(","):
+        url, _, name = entry.strip().partition("|")
+        if url and name:
+            parsed.append((url.strip(), name.strip()))
+    return tuple(parsed) or None
+
+
+@dataclass
+class Config:
+    host: str = "0.0.0.0"
+    port: int = 8080
+    data_dir: Path = field(default_factory=lambda: Path("/data"))
+    provider: str = "ollama"
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "mistral"
+    mistral_api_key: str = ""
+    mistral_model: str = "mistral-medium-latest"
+    max_items: int = 10
+    hour: int = 7
+    minute: int = 0
+    timezone: str = "Europe/Paris"
+    generate_on_startup: bool = True
+    feeds: tuple[tuple[str, str], ...] = DEFAULT_FEEDS
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "newsperso.db"
+
+
+def load_config() -> Config:
+    _load_dotenv()
+    raw_feeds = os.environ.get("NEWS_FEEDS", "").strip()
+    feeds = (_parse_feeds(raw_feeds) if raw_feeds else None) or DEFAULT_FEEDS
+
+    provider = os.environ.get("LLM_PROVIDER", "ollama").strip().lower()
+    if provider not in {"ollama", "mistral"}:
+        provider = "ollama"
+
+    return Config(
+        host=os.environ.get("HOST", "0.0.0.0"),
+        port=int(os.environ.get("PORT", "8080")),
+        data_dir=Path(os.environ.get("DATA_DIR", "/data")),
+        provider=provider,
+        ollama_url=os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/"),
+        ollama_model=os.environ.get("OLLAMA_MODEL", "mistral"),
+        mistral_api_key=os.environ.get("MISTRAL_API_KEY", ""),
+        mistral_model=os.environ.get("MISTRAL_MODEL", "mistral-medium-latest"),
+        max_items=max(3, min(20, int(os.environ.get("MAX_ITEMS", "10")))),
+        hour=int(os.environ.get("NEWSLETTER_HOUR", "7")),
+        minute=int(os.environ.get("NEWSLETTER_MINUTE", "0")),
+        timezone=os.environ.get("NEWSLETTER_TIMEZONE", "Europe/Paris"),
+        generate_on_startup=os.environ.get("GENERATE_ON_STARTUP", "true").lower()
+        in {"1", "true", "yes"},
+        feeds=feeds,
+    )
