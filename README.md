@@ -22,8 +22,7 @@ git clone https://github.com/EnzoRpn/newsperso.git
 cd newsperso
 cp .env.example .env
 
-# 1) Démarrer l'application + le modèle local Ollama
-docker compose --profile ollama up -d --build
+docker compose up -d --build   # démarre l'application + le modèle local Ollama
 
 # 2) Télécharger le modèle (une seule fois, ~4 Go)
 docker compose exec ollama ollama pull mistral
@@ -33,11 +32,11 @@ Ouvrez **http://localhost:8420** : la première édition est générée au déma
 
 > Votre RAM est le seul garde-fou : le modèle `mistral` en version quantisée Q4 consomme ~4-6 Go. Avec 8 Go de RAM réservables, c'est confortable. Pour une meilleure qualité rédactionnelle, `ollama pull mistral-small` (~14 Go) si vous avez la marge.
 
-### Sans le profil Ollama (Ollama déjà installé sur la machine hôte)
+### Avec Ollama déjà installé sur la machine hôte
 
 ```bash
 # dans .env : OLLAMA_URL=http://localhost:11434
-docker compose up -d --build
+docker compose up -d --build newsperso   # démarre l'appli sans le conteneur Ollama
 ```
 
 ### Avec l'API Mistral au lieu d'Ollama
@@ -49,13 +48,15 @@ LLM_PROVIDER=mistral
 MISTRAL_API_KEY=votre-clé
 ```
 
-Puis `docker compose up -d --build`.
+Puis `docker compose up -d --build newsperso` (pas besoin du conteneur Ollama).
 
 ### Avec CasaOS
 
-Utilisez `docker-compose.casaos.yml` (les deux services partent ensemble, sans
-profil) : **Apps → Install custom app → Docker Compose**, collez le fichier,
-puis `docker exec -it newsperso-ollama ollama pull mistral`.
+**Apps → Install custom app → onglet GitHub** : renseignez l'URL de ce dépôt —
+le `docker-compose.yml` démarre l'appli et Ollama ensemble. Téléchargez ensuite
+le modèle : `docker exec -it newsperso-ollama ollama pull mistral`.
+
+*Alternative : onglet **Docker Compose** en collant `docker-compose.casaos.yml`.*
 
 > **Guide pas à pas complet** (installation d'Ollama incluse, dépannage,
 > systemd, sauvegarde) : voir [TUTORIEL.md](TUTORIEL.md).

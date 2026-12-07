@@ -23,12 +23,13 @@ services:
       DATA_DIR: /data
     restart: unless-stopped
 
-  # Modèle local : `docker compose --profile ollama up -d` puis
+  # Modèle local, démarré avec l'application ; téléchargez le modèle une fois :
   # `docker compose exec ollama ollama pull mistral`
+  # (si Ollama tourne déjà sur la machine hôte : `docker compose up -d newsperso`
+  # et OLLAMA_URL=http://localhost:11434 dans .env)
   ollama:
     image: ollama/ollama:latest
     container_name: newsperso-ollama
-    profiles: ["ollama"]
     volumes:
       - ollama_models:/root/.ollama
     restart: unless-stopped

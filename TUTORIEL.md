@@ -53,7 +53,7 @@ docker run --rm hello-world   # doit afficher « Hello from Docker! »
 git clone https://github.com/EnzoRpn/newsperso.git
 cd newsperso
 cp .env.example .env
-docker compose --profile ollama up -d --build
+docker compose up -d --build   # démarre l'application + Ollama
 ```
 
 ### A3. Télécharger le modèle (une seule fois, ~4 Go)
@@ -76,23 +76,20 @@ Passez à l'**étape 3**.
 
 ### B1. Ollama : rien à installer sur le PC
 
-La variante CasaOS de l'appli embarque Ollama dans un second conteneur.
+Le compose de l'appli embarque Ollama dans un second conteneur.
 
 ### B2. Installer newsperso
 
-1. Récupérez le dépôt quelque part de durable (CasaOS garde le dossier) :
+Dans l'interface CasaOS : **Apps** → **Install custom app** (le « + ») →
+unglet **GitHub** → renseignez `https://github.com/EnzoRpn/newsperso`
+(branche `main`) → nommez l'app `newsperso` → installez.
 
-   ```bash
-   git clone https://github.com/EnzoRpn/newsperso.git
-   cd newsperso
-   ```
+CasaOS clone le dépôt, construit l'image puis démarre les deux conteneurs
+(`newsperso` et `newsperso-ollama`) — le `docker-compose.yml` racine les
+lance ensemble.
 
-2. Dans l'interface CasaOS : **Apps** → **Install custom app** (le « + ») →
-   onglet **Docker Compose** → collez le contenu de
-   `docker-compose.casaos.yml` → nommez l'app `newsperso` → installez.
-
-3. CasaOS construit l'image puis démarre les deux conteneurs
-   (`newsperso` et `newsperso-ollama`).
+*Alternative sans GitHub : onglet **Docker Compose** et collez le contenu de
+`docker-compose.casaos.yml`.*
 
 ### B3. Télécharger le modèle (une seule fois)
 
@@ -213,7 +210,7 @@ Tout l'état tient dans un seul fichier : `data/newsperso.db`
 ## Désinstallation
 
 ```bash
-docker compose --profile ollama down          # Docker
+docker compose down                # Docker (arrête l'appli et Ollama)
 # ou : suppression de l'app dans CasaOS
 # données : supprimez le dossier data/ et le volume ollama_models
 ```
