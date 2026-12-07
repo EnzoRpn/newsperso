@@ -434,3 +434,66 @@ async def test_summarize_no_nudge_when_selection_long_enough(
     digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
     assert calls["count"] == 1
     assert len(digest.items) == len(VALID_DIGEST["items"])
+
+
+async def test_retry_uses_escalated_anti_loop_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.llm import RETRY_REPEAT_PENALTY, RETRY_TEMPERATURE
+
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append(payload["options"])
+        if len(calls) == 1:
+            return httpx.Response(
+                500,
+                json={"error": "prediction aborted, token repeat limit reached"},
+            )
+        return httpx.Response(
+            200, json={"message": {"content": json.dumps(VALID_DIGEST)}}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert len(calls) == 2
+    assert calls[0]["repeat_penalty"] != RETRY_REPEAT_PENALTY
+    assert calls[1]["repeat_penalty"] == RETRY_REPEAT_PENALTY
+    assert calls[1]["temperature"] == RETRY_TEMPERATURE
+    assert calls[1]["num_ctx"] == calls[0]["num_ctx"]
+    assert digest.headline.startswith("Journée dense")
+
+
+async def test_develop_article_retry_uses_escalated_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.llm import RETRY_REPEAT_PENALTY, RETRY_TEMPERATURE
+
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append(payload["options"])
+        if len(calls) == 1:
+            return httpx.Response(
+                500, json={"error": "prediction aborted, token repeat limit reached"}
+            )
+        return httpx.Response(200, json={"message": {"content": "Article rédigé."}})
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    article = await develop_article(
+        "Titre",
+        "Résumé.",
+        "Le Monde",
+        "https://example.com/a",
+        "Contexte.",
+        provider="ollama",
+    )
+    assert article == "Article rédigé."
+    assert calls[1]["repeat_penalty"] == RETRY_REPEAT_PENALTY
+    assert calls[1]["temperature"] == RETRY_TEMPERATURE

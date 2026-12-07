@@ -19,6 +19,11 @@ REPEAT_PENALTY = 1.2
 NUM_CTX = 12288
 ARTICLE_NUM_PREDICT = 1200
 
+# Options de repli anti-boucle : appliquées aux tentatives qui suivent un
+# échec du modèle (« token repeat limit reached », JSON invalide, etc.).
+RETRY_TEMPERATURE = 0.6
+RETRY_REPEAT_PENALTY = 1.5
+
 TOPICS_HINT = " ; ".join(TOPICS)
 REGIONS_HINT = " ; ".join(REGIONS)
 
@@ -140,11 +145,13 @@ async def _ollama_complete(
     json_mode: bool = True,
     system: str = SYSTEM_PROMPT,
     num_predict: int | None = None,
+    options_override: dict | None = None,
 ) -> str:
     options = {
         "temperature": TEMPERATURE,
         "repeat_penalty": REPEAT_PENALTY,
         "num_ctx": NUM_CTX,
+        **(options_override or {}),
     }
     if num_predict is not None:
         options["num_predict"] = num_predict
@@ -202,6 +209,7 @@ async def _complete(
     json_mode: bool = True,
     system: str = SYSTEM_PROMPT,
     num_predict: int | None = None,
+    options_override: dict | None = None,
     **kwargs: str,
 ) -> str:
     if kwargs["provider"] == "mistral":
@@ -223,6 +231,7 @@ async def _complete(
         json_mode=json_mode,
         system=system,
         num_predict=num_predict,
+        options_override=options_override,
     )
 
 
@@ -233,8 +242,12 @@ async def _summarize_once(
     try:
         raw = await _complete(client, prompt, **settings)
     except LLMError as error:
-        logger.warning("échec LLM (%s), nouvelle tentative", error)
-        raw = await _complete(client, prompt, **settings)
+        logger.warning(
+            "échec LLM (%s), nouvelle tentative avec options renforcées", error
+        )
+        raw = await _complete(
+            client, prompt, options_override=RETRY_OPTIONS, **settings
+        )
     try:
         return parse_digest(raw)
     except (json.JSONDecodeError, ValidationError) as error:
@@ -244,7 +257,9 @@ async def _summarize_once(
             + "\n\nIMPORTANT : ta réponse précédente n'était pas un JSON valide. "
             "Réponds cette fois UNIQUEMENT avec l'objet JSON demandé, rien d'autre."
         )
-        raw = await _complete(client, retry_prompt, **settings)
+        raw = await _complete(
+            client, retry_prompt, options_override=RETRY_OPTIONS, **settings
+        )
         try:
             return parse_digest(raw)
         except (json.JSONDecodeError, ValidationError) as error:
@@ -252,6 +267,11 @@ async def _summarize_once(
                 f"sortie LLM invalide après nouvelle tentative : {error}"
             ) from error
 
+
+RETRY_OPTIONS = {
+    "temperature": RETRY_TEMPERATURE,
+    "repeat_penalty": RETRY_REPEAT_PENALTY,
+}
 
 MIN_ITEMS_TARGET = 6
 
@@ -365,13 +385,17 @@ async def develop_article(
                 **settings,
             )
         except LLMError as error:
-            logger.warning("échec de rédaction (%s), nouvelle tentative", error)
+            logger.warning(
+                "échec de rédaction (%s), nouvelle tentative avec options renforcées",
+                error,
+            )
             article = await _complete(
                 client,
                 prompt,
                 json_mode=False,
                 system=ARTICLE_SYSTEM_PROMPT,
                 num_predict=ARTICLE_NUM_PREDICT,
+                options_override=RETRY_OPTIONS,
                 **settings,
             )
     return article.strip()
