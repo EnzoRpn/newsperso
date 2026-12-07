@@ -112,7 +112,13 @@ async def _post_json(
     response = await client.post(url, json=payload, headers=headers or {})
     if response.status_code in (401, 403):
         raise LLMAuthError(f"refus du fournisseur LLM ({response.status_code})")
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as error:
+        detail = response.text.strip()[:200]
+        raise LLMError(
+            f"erreur {response.status_code} du fournisseur LLM : {detail or 'sans détail'}"
+        ) from error
     return response.json()
 
 

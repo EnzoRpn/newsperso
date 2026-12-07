@@ -181,3 +181,21 @@ async def test_summarize_raises_llm_error_after_second_invalid_json(
     )
     with pytest.raises(LLMError):
         await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+
+
+async def test_summarize_surfaces_provider_error_detail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.llm import LLMError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            500, json={"error": "model 'mistral' not found, try pulling it first"}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    with pytest.raises(LLMError) as exc_info:
+        await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert "model 'mistral' not found" in str(exc_info.value)
