@@ -21,6 +21,10 @@
   --topic-conflits: #e8684b;
   --topic-societe: #c99ae8;
   --topic-science: #e8b04b;
+  --topic-politique: #a78bfa;
+  --topic-culture: #f472b6;
+  --topic-sante: #34d399;
+  --topic-sport: #f87171;
 }
 
 * { box-sizing: border-box; }
@@ -430,4 +434,49 @@ html, body {
 .errors-panel .error-message {
   display: block;
   word-break: break-word;
+}
+
+/* Article détaillé (clic sur un titre) */
+
+.article-card h3.article-title {
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.article-card h3.article-title:hover { color: var(--accent); }
+.article-card .expand-mark {
+  font-size: 0.85rem;
+  color: var(--text-faint);
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+.article-card h3.article-title:hover .expand-mark { color: var(--accent); }
+.article-card .article-detail {
+  margin: 0.6rem 0 0.6rem;
+  padding: 0.9rem 1.1rem;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.article-card .article-detail p {
+  margin: 0 0 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+.article-card .article-detail p:last-child { margin-bottom: 0; }
+.article-loading {
+  color: var(--text-faint);
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.article-error { color: var(--danger); font-size: 0.82rem; }
+.expand-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-faint);
 }

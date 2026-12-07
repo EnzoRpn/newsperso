@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
@@ -44,9 +45,11 @@ TOPIC_ALIASES = {
     "securite": "Conflits & sécurité",
     "guerre": "Conflits & sécurité",
     "défense": "Conflits & sécurité",
+    "politique": "Politique",
+    "gouvernement": "Politique",
+    "élection": "Politique",
     "société": "Société",
     "societe": "Société",
-    "santé": "Société",
     "éducation": "Société",
     "science": "Science, tech & climat",
     "techno": "Science, tech & climat",
@@ -54,19 +57,28 @@ TOPIC_ALIASES = {
     "climat": "Science, tech & climat",
     "environnement": "Science, tech & climat",
     "énergie": "Science, tech & climat",
+    "culture": "Culture & médias",
+    "cinéma": "Culture & médias",
+    "musique": "Culture & médias",
+    "médias": "Culture & médias",
+    "santé": "Santé",
+    "médecine": "Santé",
+    "sport": "Sport",
+    "football": "Sport",
+    "jeux olympiques": "Sport",
 }
 
 TOPIC_MATCH_THRESHOLD = 0.55
 
 
-def normalize_topic(topic: str | None) -> str:
+def normalize_topic(topic: str | None, topics: tuple[str, ...] = TOPICS) -> str:
     """Ramène le thème choisi par le LLM vers la liste canonique (ou « Autre »)."""
     raw = (topic or "").strip()
-    if raw in TOPICS:
+    if raw in topics:
         return raw
     lower = raw.lower()
     for needle, canonical in TOPIC_ALIASES.items():
-        if needle in lower:
+        if needle in lower and canonical in topics:
             return canonical
     return "Autre"
 
@@ -112,11 +124,29 @@ def sanitize_sources(digest: Digest, feed_items: list[FeedItem]) -> Digest:
     return digest
 
 
-def post_process(digest: Digest, feed_items: list[FeedItem]) -> Digest:
+def post_process(
+    digest: Digest,
+    feed_items: list[FeedItem],
+    topics: tuple[str, ...] = TOPICS,
+) -> Digest:
     """Normalise les thèmes et fiabilise les sources avant stockage."""
     for item in digest.items:
-        item.topic = normalize_topic(item.topic)
+        item.topic = normalize_topic(item.topic, topics)
     return sanitize_sources(digest, feed_items)
+
+
+TAG_RE = re.compile(r"<[^>]+>")
+WHITESPACE_RE = re.compile(r"\s+")
+SOURCE_EXCERPT_MAX = 800
+
+
+def _clean_excerpt(raw: str) -> str:
+    """Retire le HTML et compacte un extrait de dépêche pour le contexte."""
+    text = TAG_RE.sub(" ", raw or "")
+    text = WHITESPACE_RE.sub(" ", text).strip()
+    if len(text) > SOURCE_EXCERPT_MAX:
+        text = text[:SOURCE_EXCERPT_MAX].rsplit(" ", 1)[0] + " …"
+    return text
 
 
 def format_french_date(now: datetime) -> str:
@@ -191,8 +221,14 @@ async def generate_edition(config: Config) -> dict:
         mistral_api_key=config.mistral_api_key,
         mistral_model=config.mistral_model,
         recent_headlines=headlines,
+        topics=config.topics,
     )
-    digest = post_process(digest, feed_items)
+    digest = post_process(digest, feed_items, config.topics)
+    source_summaries = {
+        item.url: _clean_excerpt(item.summary)
+        for item in feed_items
+        if item.url and item.summary
+    }
 
     now = datetime.now(ZoneInfo(config.timezone))
     date_label = format_french_date(now)
@@ -201,7 +237,13 @@ async def generate_edition(config: Config) -> dict:
         config.mistral_model if config.provider == "mistral" else config.ollama_model
     )
     edition_id = save_edition(
-        config.db_path, digest, markdown, config.provider, model, config.timezone
+        config.db_path,
+        digest,
+        markdown,
+        config.provider,
+        model,
+        config.timezone,
+        source_summaries=source_summaries,
     )
     logger.info(
         "édition %s enregistrée (id=%s)", today_key(config.timezone), edition_id

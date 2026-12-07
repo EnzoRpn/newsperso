@@ -23,9 +23,18 @@ TOPICS = (
     "Économie",
     "Géopolitique & diplomatie",
     "Conflits & sécurité",
+    "Politique",
     "Société",
     "Science, tech & climat",
+    "Culture & médias",
+    "Santé",
+    "Sport",
 )
+
+
+def _parse_topics(raw: str) -> tuple[str, ...] | None:
+    topics = tuple(part.strip() for part in raw.split(",") if part.strip())
+    return topics or None
 
 
 def _load_dotenv(path: Path | None = None) -> None:
@@ -61,6 +70,7 @@ class Config:
     mistral_model: str = "mistral-medium-latest"
     max_items: int = 10
     dedupe_days: int = 2
+    topics: tuple[str, ...] = TOPICS
     hour: int = 7
     minute: int = 0
     timezone: str = "Europe/Paris"
@@ -92,6 +102,7 @@ def load_config() -> Config:
         mistral_model=os.environ.get("MISTRAL_MODEL", "mistral-medium-latest"),
         max_items=max(3, min(20, int(os.environ.get("MAX_ITEMS", "10")))),
         dedupe_days=max(0, int(os.environ.get("DEDUPE_DAYS", "2"))),
+        topics=(_parse_topics(os.environ.get("NEWS_TOPICS", "")) or TOPICS),
         hour=int(os.environ.get("NEWSLETTER_HOUR", "7")),
         minute=int(os.environ.get("NEWSLETTER_MINUTE", "0")),
         timezone=os.environ.get("NEWSLETTER_TIMEZONE", "Europe/Paris"),

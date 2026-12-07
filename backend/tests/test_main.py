@@ -82,3 +82,52 @@ async def test_failed_generation_is_recorded(tmp_path, monkeypatch) -> None:
     errors = recent_errors(tmp_path / "newsperso.db")
     assert len(errors) == 1
     assert "Ollama a explos" in errors[0]["message"]
+
+
+async def test_item_article_endpoint(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import get_edition, init_db, save_edition
+    from app.llm import Digest, DigestItem
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    digest = Digest(
+        headline="Test.",
+        essential=["Un."],
+        items=[
+            DigestItem(
+                topic="Économie",
+                title="BCE : tensions",
+                summary="Résumé.",
+                source_name="Le Monde",
+                source_url="https://example.com/bce",
+            )
+        ],
+        explain_title="Qu'est-ce qu'un taux ?",
+        explain_body="Explication.",
+    )
+    edition_id = save_edition(db, digest, "# M", "ollama", "mistral")
+    item_id = get_edition(db, edition_id)["items"][0]["id"]
+
+    calls = {"count": 0}
+
+    async def fake_develop_article(*args, **kwargs):
+        calls["count"] += 1
+        return "Article détaillé."
+
+    monkeypatch.setattr("app.main.config", Config(data_dir=tmp_path))
+    monkeypatch.setattr("app.main.develop_article", fake_develop_article)
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        first = client.post(f"/api/items/{item_id}/article")
+        assert first.status_code == 200
+        assert first.json()["article"] == "Article détaillé."
+        second = client.post(f"/api/items/{item_id}/article")
+        assert second.status_code == 200
+        assert second.json()["article"] == "Article détaillé."
+    assert calls["count"] == 1
+
+    missing = client.post("/api/items/9999/article")
+    assert missing.status_code == 404

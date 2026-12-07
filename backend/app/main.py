@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import load_config
 from .database import (
     get_edition,
+    get_item,
     init_db,
     latest_edition_date,
     list_editions,
@@ -26,7 +27,9 @@ from .database import (
     record_error,
     search_editions,
     today_key,
+    update_item_article,
 )
+from .llm import develop_article
 from .newsletter import generate_edition
 
 logging.basicConfig(
@@ -218,6 +221,38 @@ async def api_search(q: str) -> list[dict]:
 @app.get("/api/errors")
 async def api_errors() -> list[dict]:
     return recent_errors(config.db_path)
+
+
+@app.post("/api/items/{item_id}/article")
+async def api_item_article(item_id: int) -> dict:
+    item = get_item(config.db_path, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Information introuvable")
+    if item["article"]:
+        return {"id": item_id, "article": item["article"]}
+    try:
+        article = await develop_article(
+            item["title"],
+            item["summary"],
+            item["source_name"],
+            item["source_url"],
+            item["source_summary"] or item["summary"],
+            provider=config.provider,
+            ollama_url=config.ollama_url,
+            ollama_model=config.ollama_model,
+            mistral_api_key=config.mistral_api_key,
+            mistral_model=config.mistral_model,
+        )
+    except (RuntimeError, httpx.HTTPError) as error:
+        status["last_error"] = str(error)
+        logger.error("échec de rédaction détaillée : %s", error)
+        try:
+            record_error(config.db_path, f"Article détaillé : {error}", config.timezone)
+        except sqlite3.Error:
+            pass
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    update_item_article(config.db_path, item_id, article)
+    return {"id": item_id, "article": article}
 
 
 @app.get("/api/editions")

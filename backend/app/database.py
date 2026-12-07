@@ -56,6 +56,11 @@ CREATE TABLE IF NOT EXISTS error_log (
 
 ERROR_LOG_SIZE = 5
 
+ITEM_COLUMNS_MIGRATIONS = (
+    "ALTER TABLE items ADD COLUMN source_summary TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE items ADD COLUMN article TEXT NOT NULL DEFAULT ''",
+)
+
 
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -72,6 +77,11 @@ def init_db(db_path: Path) -> None:
         with connection:
             connection.executescript(SCHEMA)
             connection.executescript(ERROR_SCHEMA)
+            for statement in ITEM_COLUMNS_MIGRATIONS:
+                try:
+                    connection.execute(statement)
+                except sqlite3.OperationalError:
+                    pass
             try:
                 connection.executescript(FTS_SCHEMA)
             except sqlite3.OperationalError:
@@ -145,6 +155,7 @@ def save_edition(
     provider: str,
     model: str,
     timezone: str = "Europe/Paris",
+    source_summaries: dict[str, str] | None = None,
 ) -> int:
     """Insère (ou remplace) l'édition du jour et renvoie son ID."""
     edition_date = today_key(timezone)
@@ -195,8 +206,9 @@ def save_edition(
         for position, item in enumerate(digest.items):
             connection.execute(
                 """INSERT INTO items
-                   (edition_id, position, topic, title, summary, source_name, source_url)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   (edition_id, position, topic, title, summary, source_name,
+                    source_url, source_summary)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     edition_id,
                     position,
@@ -205,6 +217,7 @@ def save_edition(
                     item.summary,
                     item.source_name,
                     item.source_url,
+                    (source_summaries or {}).get(item.source_url, ""),
                 ),
             )
         _index_edition(connection, edition_id)
@@ -237,7 +250,8 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
         edition = dict(row)
         edition["essential"] = json.loads(edition["essential"])
         items = connection.execute(
-            """SELECT topic, title, summary, source_name, source_url
+            """SELECT id, topic, title, summary, source_name, source_url,
+                      source_summary, article
                FROM items WHERE edition_id = ? ORDER BY position""",
             (edition_id,),
         ).fetchall()
@@ -338,3 +352,27 @@ def recent_errors(db_path: Path, limit: int = ERROR_LOG_SIZE) -> list[dict]:
         return [dict(row) for row in rows]
     finally:
         connection.close()
+
+
+def get_item(db_path: Path, item_id: int) -> dict | None:
+    """Une information précise, avec l'ID de son édition."""
+    connection = connect(db_path)
+    try:
+        row = connection.execute(
+            """SELECT id, edition_id, topic, title, summary, source_name,
+                      source_url, source_summary, article
+               FROM items WHERE id = ?""",
+            (item_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        connection.close()
+
+
+def update_item_article(db_path: Path, item_id: int, article: str) -> bool:
+    """Met en cache l'article détaillé d'une information."""
+    with _writer(db_path) as connection:
+        cursor = connection.execute(
+            "UPDATE items SET article = ? WHERE id = ?", (article, item_id)
+        )
+        return cursor.rowcount > 0

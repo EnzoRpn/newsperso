@@ -7,7 +7,16 @@ const TOPIC_COLORS = {
   "Conflits & sécurité": "var(--topic-conflits)",
   "Société": "var(--topic-societe)",
   "Science, tech & climat": "var(--topic-science)",
+  "Politique": "var(--topic-politique)",
+  "Culture & médias": "var(--topic-culture)",
+  "Santé": "var(--topic-sante)",
+  "Sport": "var(--topic-sport)",
 };
+
+const TOPIC_PALETTE = [
+  "#e8b04b", "#5ba8f5", "#6ee7b7", "#f472b6",
+  "#a78bfa", "#f87171", "#34d399", "#fbbf24",
+];
 
 const TOPIC_ALIASES = {
   "economie": "Économie",
@@ -36,7 +45,12 @@ function normalizeTopic(topic) {
 }
 
 function topicColor(topic) {
-  return TOPIC_COLORS[topic] || "var(--text-faint)";
+  if (TOPIC_COLORS[topic]) return TOPIC_COLORS[topic];
+  let hash = 0;
+  for (const ch of String(topic)) {
+    hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  }
+  return TOPIC_PALETTE[hash % TOPIC_PALETTE.length];
 }
 
 function frenchDate(isoDate) {
@@ -212,8 +226,9 @@ function renderEdition(edition) {
       .map(
         (item) => `
         <div class="article-card">
-          <h3>${esc(item.title)}</h3>
+          <h3 class="article-title" data-item-id="${item.id}" title="Cliquez pour lire l'article détaillé">${esc(item.title)}<span class="expand-mark" aria-hidden="true">＋</span></h3>
           <p>${esc(item.summary)}</p>
+          <div class="article-detail hidden" id="detail-${item.id}"></div>
           <p class="source-line">Source : ${
             item.source_url
               ? `<a href="${esc(item.source_url)}" target="_blank" rel="noopener noreferrer">${esc(item.source_name || item.source_url)}</a>`
@@ -236,6 +251,7 @@ function renderEdition(edition) {
     <header class="edition-header">
       <p class="edition-date">${esc(frenchDate(edition.edition_date))}</p>
       <h1 class="edition-headline">${esc(edition.headline)}</h1>
+      <p class="expand-hint">Cliquez sur un titre pour afficher l’article détaillé.</p>
     </header>
     <div class="essential">
       <h3>L'essentiel</h3>
@@ -253,6 +269,42 @@ function renderEdition(edition) {
         <button class="btn-ghost">Exporter en Markdown</button>
       </a>
     </footer>`;
+
+  container.querySelectorAll(".article-title").forEach((el) => {
+    el.addEventListener("click", () => toggleArticle(Number(el.dataset.itemId), edition));
+  });
+}
+
+async function toggleArticle(itemId, edition) {
+  const item = edition.items.find((candidate) => candidate.id === itemId);
+  const detail = document.getElementById(`detail-${itemId}`);
+  if (!item || !detail) return;
+  if (!detail.classList.contains("hidden")) {
+    detail.classList.add("hidden");
+    return;
+  }
+  detail.classList.remove("hidden");
+  if (item.article) {
+    renderArticle(detail, item.article);
+    return;
+  }
+  detail.innerHTML =
+    '<p class="article-loading"><span class="spinner"></span> Rédaction de l’article détaillé…</p>';
+  try {
+    const result = await api(`/api/items/${itemId}/article`, { method: "POST" });
+    item.article = result.article;
+    renderArticle(detail, result.article);
+  } catch (e) {
+    detail.innerHTML = `<p class="article-error">Impossible de rédiger l’article : ${esc(e.message)}</p>`;
+  }
+}
+
+function renderArticle(detail, article) {
+  detail.innerHTML = article
+    .split(/\n{2,}/)
+    .filter((paragraph) => paragraph.trim())
+    .map((paragraph) => `<p>${esc(paragraph.trim())}</p>`)
+    .join("");
 }
 
 /* ---------- Recherche ---------- */

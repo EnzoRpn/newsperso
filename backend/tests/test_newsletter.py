@@ -137,7 +137,8 @@ def test_normalize_topic() -> None:
     assert normalize_topic("Géopolitique") == "Géopolitique & diplomatie"
     assert normalize_topic("conflits armés") == "Conflits & sécurité"
     assert normalize_topic("climat et énergie") == "Science, tech & climat"
-    assert normalize_topic("Sport") == "Autre"
+    assert normalize_topic("Sport") == "Sport"
+    assert normalize_topic("météo inconnue") == "Autre"
     assert normalize_topic("") == "Autre"
     assert normalize_topic(None) == "Autre"
 
@@ -233,3 +234,35 @@ async def test_generate_edition_dedupes_with_history(
     summarize_mock.reset_mock()
     await generate_edition(config)
     assert summarize_mock.await_args.kwargs["recent_headlines"] == []
+
+
+def test_load_config_topics_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENV_FILE", "/nonexistent/.env")
+    monkeypatch.setenv("NEWS_TOPICS", "Économie, Sport, Culture & médias")
+    config = load_config()
+    assert config.topics == ("Économie", "Sport", "Culture & médias")
+
+
+def test_normalize_topic_with_custom_topics() -> None:
+    from app.newsletter import normalize_topic
+
+    topics = ("Économie", "Sport")
+    assert normalize_topic("Économie", topics) == "Économie"
+    assert normalize_topic("football", topics) == "Sport"
+    assert normalize_topic("santé", topics) == "Autre"
+
+
+def test_clean_excerpt_strips_html() -> None:
+    from app.newsletter import _clean_excerpt
+
+    raw = "<p>La BCE a  relevé ses taux.</p><b>Détails à suivre.</b>"
+    assert _clean_excerpt(raw) == "La BCE a relevé ses taux. Détails à suivre."
+
+
+def test_clean_excerpt_truncates_long_text() -> None:
+    from app.newsletter import _clean_excerpt
+
+    text = "mot " * 500
+    cleaned = _clean_excerpt(text)
+    assert cleaned.endswith(" …")
+    assert len(cleaned) < 900

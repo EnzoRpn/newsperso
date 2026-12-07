@@ -87,7 +87,10 @@ def parse_digest(raw: str) -> Digest:
 
 
 def build_prompt(
-    items: list[str], max_items: int, recent_headlines: list[str] | None = None
+    items: list[str],
+    max_items: int,
+    recent_headlines: list[str] | None = None,
+    topics: tuple[str, ...] | None = None,
 ) -> str:
     dedupe_block = ""
     if recent_headlines:
@@ -101,7 +104,7 @@ def build_prompt(
     return USER_PROMPT_TEMPLATE.format(
         depeches="\n".join(items),
         max_items=max_items,
-        topics=TOPICS_HINT,
+        topics=" ; ".join(topics or TOPICS),
         dedupe=dedupe_block,
     )
 
@@ -123,22 +126,25 @@ async def _post_json(
 
 
 async def _ollama_complete(
-    client: httpx.AsyncClient, base_url: str, model: str, prompt: str
+    client: httpx.AsyncClient,
+    base_url: str,
+    model: str,
+    prompt: str,
+    json_mode: bool = True,
+    system: str = SYSTEM_PROMPT,
 ) -> str:
-    data = await _post_json(
-        client,
-        f"{base_url}/api/chat",
-        {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            "stream": False,
-            "format": "json",
-            "options": {"temperature": TEMPERATURE},
-        },
-    )
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        "stream": False,
+        "options": {"temperature": TEMPERATURE},
+    }
+    if json_mode:
+        payload["format"] = "json"
+    data = await _post_json(client, f"{base_url}/api/chat", payload)
     try:
         return data["message"]["content"]
     except (KeyError, TypeError) as error:
@@ -146,20 +152,27 @@ async def _ollama_complete(
 
 
 async def _mistral_complete(
-    client: httpx.AsyncClient, model: str, api_key: str, prompt: str
+    client: httpx.AsyncClient,
+    model: str,
+    api_key: str,
+    prompt: str,
+    json_mode: bool = True,
+    system: str = SYSTEM_PROMPT,
 ) -> str:
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": TEMPERATURE,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
     data = await _post_json(
         client,
         "https://api.mistral.ai/v1/chat/completions",
-        {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            "temperature": TEMPERATURE,
-            "response_format": {"type": "json_object"},
-        },
+        payload,
         headers={"Authorization": f"Bearer {api_key}"},
     )
     try:
@@ -168,15 +181,31 @@ async def _mistral_complete(
         raise LLMError(f"réponse Mistral inattendue : {error}") from error
 
 
-async def _complete(client: httpx.AsyncClient, prompt: str, **kwargs: str) -> str:
+async def _complete(
+    client: httpx.AsyncClient,
+    prompt: str,
+    json_mode: bool = True,
+    system: str = SYSTEM_PROMPT,
+    **kwargs: str,
+) -> str:
     if kwargs["provider"] == "mistral":
         if not kwargs["mistral_api_key"]:
             raise LLMAuthError("MISTRAL_API_KEY manquante pour le fournisseur mistral")
         return await _mistral_complete(
-            client, kwargs["mistral_model"], kwargs["mistral_api_key"], prompt
+            client,
+            kwargs["mistral_model"],
+            kwargs["mistral_api_key"],
+            prompt,
+            json_mode=json_mode,
+            system=system,
         )
     return await _ollama_complete(
-        client, kwargs["ollama_url"], kwargs["ollama_model"], prompt
+        client,
+        kwargs["ollama_url"],
+        kwargs["ollama_model"],
+        prompt,
+        json_mode=json_mode,
+        system=system,
     )
 
 
@@ -189,6 +218,7 @@ async def summarize(
     mistral_api_key: str = "",
     mistral_model: str = "mistral-medium-latest",
     recent_headlines: list[str] | None = None,
+    topics: tuple[str, ...] | None = None,
 ) -> Digest:
     settings = {
         "provider": provider,
@@ -197,7 +227,7 @@ async def summarize(
         "mistral_api_key": mistral_api_key,
         "mistral_model": mistral_model,
     }
-    prompt = build_prompt(prompt_lines, max_items, recent_headlines)
+    prompt = build_prompt(prompt_lines, max_items, recent_headlines, topics)
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         raw = await _complete(client, prompt, **settings)
     try:
@@ -217,3 +247,57 @@ async def summarize(
             raise LLMError(
                 f"sortie LLM invalide après nouvelle tentative : {error}"
             ) from error
+
+
+ARTICLE_SYSTEM_PROMPT = (
+    "Tu es journaliste francophone. Tu réponds en texte simple, jamais en JSON."
+)
+
+ARTICLE_PROMPT_TEMPLATE = """À partir des seules informations ci-dessous, rédige un article détaillé en français sur le sujet : « {title} ».
+
+Information parue dans la newsletter : {summary}
+Source : {source_name} — {source_url}
+
+Éléments disponibles (dépêche d'origine) :
+{context}
+
+Consignes :
+- 4 à 6 paragraphes, ton neutre et factuel, style journalistique accessible ;
+- contextualise (qui, quoi, où, quand) et explique pédagogiquement les notions clés pour un lecteur non spécialiste ;
+- n'invente AUCUN fait, chiffre, citation ou nom absent des éléments fournis ; en cas d'information manquante, reste prudent au lieu de spéculer ;
+- réponds uniquement avec le texte de l'article, sans titre ni formule de conclusion générique.
+"""
+
+
+async def develop_article(
+    title: str,
+    summary: str,
+    source_name: str,
+    source_url: str,
+    context: str,
+    provider: str,
+    ollama_url: str = "http://localhost:11434",
+    ollama_model: str = "mistral",
+    mistral_api_key: str = "",
+    mistral_model: str = "mistral-medium-latest",
+) -> str:
+    """Rédige un article détaillé sur une information, en texte simple."""
+    prompt = ARTICLE_PROMPT_TEMPLATE.format(
+        title=title,
+        summary=summary,
+        source_name=source_name or "non renseignée",
+        source_url=source_url or "non renseignée",
+        context=context or summary,
+    )
+    settings = {
+        "provider": provider,
+        "ollama_url": ollama_url,
+        "ollama_model": ollama_model,
+        "mistral_api_key": mistral_api_key,
+        "mistral_model": mistral_model,
+    }
+    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        article = await _complete(
+            client, prompt, json_mode=False, system=ARTICLE_SYSTEM_PROMPT, **settings
+        )
+    return article.strip()

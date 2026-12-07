@@ -7,6 +7,7 @@ import pytest
 from app.llm import (
     LLMAuthError,
     build_prompt,
+    develop_article,
     extract_json,
     parse_digest,
     summarize,
@@ -199,3 +200,32 @@ async def test_summarize_surfaces_provider_error_detail(
     with pytest.raises(LLMError) as exc_info:
         await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
     assert "model 'mistral' not found" in str(exc_info.value)
+
+
+def test_build_prompt_uses_custom_topics() -> None:
+    prompt = build_prompt(["- source: X"], 5, topics=("Économie", "Sport"))
+    assert "Économie ; Sport" in prompt
+
+
+async def test_develop_article_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert "format" not in payload
+        assert "journaliste" in payload["messages"][0]["content"]
+        return httpx.Response(
+            200,
+            json={"message": {"content": "  Paragraphe un.\n\nParagraphe deux.  "}},
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    article = await develop_article(
+        "BCE : tensions",
+        "La BCE a signalé des tensions.",
+        "Le Monde",
+        "https://example.com/bce",
+        "Dépêche complète du jour.",
+        provider="ollama",
+    )
+    assert article == "Paragraphe un.\n\nParagraphe deux."

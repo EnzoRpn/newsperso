@@ -179,3 +179,90 @@ def test_record_and_list_errors(tmp_path) -> None:
     assert errors[0]["message"] == "erreur 6"
     assert errors[-1]["message"] == "erreur 2"
     assert errors[0]["created_at"]
+
+
+def test_init_db_migrates_items_columns(tmp_path) -> None:
+    import sqlite3
+
+    from app.database import ITEM_COLUMNS_MIGRATIONS
+
+    db = tmp_path / "test.db"
+    connection = sqlite3.connect(db)
+    connection.executescript(
+        """
+        CREATE TABLE editions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            edition_date TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            headline TEXT NOT NULL,
+            essential TEXT NOT NULL,
+            explain_title TEXT NOT NULL,
+            explain_body TEXT NOT NULL,
+            markdown TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL
+        );
+        CREATE TABLE items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            edition_id INTEGER NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            topic TEXT NOT NULL,
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            source_name TEXT NOT NULL DEFAULT '',
+            source_url TEXT NOT NULL DEFAULT ''
+        );
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    init_db(db)
+
+    connection = sqlite3.connect(db)
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(items)")}
+    connection.close()
+    for statement in ITEM_COLUMNS_MIGRATIONS:
+        assert statement.split()[5] in columns
+
+
+def test_save_edition_stores_source_summary(tmp_path) -> None:
+    from app.database import get_edition, get_item
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    digest = _digest()
+    edition_id = save_edition(
+        db,
+        digest,
+        "# Markdown",
+        "ollama",
+        "mistral",
+        source_summaries={"https://example.com/bce": "Dépêche complète."},
+    )
+    edition = get_edition(db, edition_id)
+    assert edition["items"][0]["source_summary"] == "Dépêche complète."
+    assert edition["items"][1]["source_summary"] == ""
+    assert edition["items"][0]["article"] == ""
+
+    item = get_item(db, edition["items"][0]["id"])
+    assert item["title"] == "BCE : tensions sur les taux"
+    assert item["edition_id"] == edition_id
+
+
+def test_update_item_article(tmp_path) -> None:
+    from app.database import get_edition, get_item, update_item_article
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    edition_id = save_edition(db, _digest(), "# Markdown", "ollama", "mistral")
+    edition = get_edition(db, edition_id)
+    item_id = edition["items"][0]["id"]
+
+    assert update_item_article(db, 9999, "texte") is False
+
+    assert update_item_article(db, item_id, "Paragraphe un.\n\nParagraphe deux.")
+    item = get_item(db, item_id)
+    assert item["article"] == "Paragraphe un.\n\nParagraphe deux."
+    updated = get_edition(db, edition_id)
+    assert updated["items"][0]["article"] == "Paragraphe un.\n\nParagraphe deux."

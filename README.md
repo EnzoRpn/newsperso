@@ -112,6 +112,7 @@ WantedBy=multi-user.target
 | `NEWSLETTER_TIMEZONE` | Fuseau horaire | `Europe/Paris` |
 | `MAX_ITEMS` | Nombre max d'informations par édition (3-20) | `10` |
 | `DEDUPE_DAYS` | Anti-doublons : fenêtre (jours) des éditions déjà parues à exclure (0 = désactivé) | `2` |
+| `NEWS_TOPICS` | Thèmes couverts, séparés par des virgules | Économie, Géopolitique & diplomatie, Conflits & sécurité, Politique, Société, Science, tech & climat, Culture & médias, Santé, Sport |
 | `GENERATE_ON_STARTUP` | Générer au démarrage si l'édition du jour manque | `true` |
 | `NEWS_FEEDS` | Flux personnalisés : `URL\|Média,URL\|Média` | Le Monde, Le Figaro, La Tribune, The Guardian, BBC News |
 | `DATA_DIR` | Répertoire de données (base SQLite) | `/data` |
@@ -119,6 +120,11 @@ WantedBy=multi-user.target
 ## Utilisation
 
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
+- **Article détaillé** : cliquez sur le titre d'une information pour faire rédiger
+  (localement) un article approfondi à partir de la dépêche source ; il est mis en
+  cache et réaffiché instantanément ensuite.
+- **Thèmes** : personnalisez les champs couverts avec `NEWS_TOPICS` (ex.
+  `Économie,Géopolitique & diplomatie,Sport,Culture & médias`).
 - **Générer maintenant** : relance une édition immédiate (remplace celle du jour).
 - **Exporter** : chaque édition est téléchargeable en Markdown.
 - **Sauvegarde** : tout l'état tient dans `data/newsperso.db` — copiez ce fichier, c'est tout.
