@@ -54,10 +54,12 @@ def _parse_published(raw: str) -> datetime | None:
     return parsed
 
 
-def parse_feed(content: str | bytes, source: str) -> list[FeedItem]:
+def parse_feed(
+    content: str | bytes, source: str, max_items: int = ITEMS_PER_FEED
+) -> list[FeedItem]:
     parsed = feedparser.parse(content)
     items: list[FeedItem] = []
-    for entry in parsed.entries[:ITEMS_PER_FEED]:
+    for entry in parsed.entries[:max_items]:
         title = (entry.get("title") or "").strip()
         if not title:
             continue

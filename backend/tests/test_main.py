@@ -115,7 +115,9 @@ async def test_item_article_endpoint(tmp_path, monkeypatch) -> None:
         calls["count"] += 1
         return "Article détaillé."
 
-    monkeypatch.setattr("app.main.config", Config(data_dir=tmp_path))
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
     monkeypatch.setattr("app.main.develop_article", fake_develop_article)
 
     from fastapi.testclient import TestClient
@@ -131,3 +133,52 @@ async def test_item_article_endpoint(tmp_path, monkeypatch) -> None:
 
     missing = client.post("/api/items/9999/article")
     assert missing.status_code == 404
+
+
+async def test_tape_and_indicators_endpoints(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import init_db, save_tape
+    from app.feeds import FeedItem
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    save_tape(
+        db,
+        [
+            FeedItem(
+                source="MarketWatch",
+                title="Fed : décision attendue",
+                url="https://mw.example/1",
+            )
+        ],
+    )
+
+    async def fake_indicators(client):
+        return [
+            {
+                "symbol": "USD",
+                "label": "Dollar US (EUR/USD)",
+                "kind": "change",
+                "value": 1.0801,
+                "change_pct": -0.24,
+                "source": "BCE",
+                "history": [1.09, 1.085, 1.0801],
+            }
+        ]
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+    monkeypatch.setattr("app.main.fetch_indicators", fake_indicators)
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        tape = client.get("/api/tape").json()
+        assert len(tape) == 1
+        assert tape[0]["source"] == "MarketWatch"
+        assert tape[0]["title"] == "Fed : décision attendue"
+
+        indicators = client.get("/api/indicators").json()
+        assert indicators[0]["symbol"] == "USD"
+        assert indicators[0]["history"] == [1.09, 1.085, 1.0801]

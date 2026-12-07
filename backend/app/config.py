@@ -27,6 +27,12 @@ DEFAULT_FEEDS = (
     ("https://www.abc.net.au/news/feed/51120/rss.xml", "ABC News"),
 )
 
+# Flux dédiés au ruban marchés (terminal d'information) ; les flux principaux
+# y sont ajoutés automatiquement.
+MARKET_FEEDS = (
+    ("https://feeds.content.dowjones.io/public/rss/mw_topstories", "MarketWatch"),
+)
+
 REGIONS = (
     "France",
     "Europe",
@@ -93,6 +99,7 @@ class Config:
     minute: int = 0
     timezone: str = "Europe/Paris"
     generate_on_startup: bool = True
+    tape_on_startup: bool = True
     feeds: tuple[tuple[str, str], ...] = DEFAULT_FEEDS
 
     @property
@@ -125,6 +132,8 @@ def load_config() -> Config:
         minute=int(os.environ.get("NEWSLETTER_MINUTE", "0")),
         timezone=os.environ.get("NEWSLETTER_TIMEZONE", "Europe/Paris"),
         generate_on_startup=os.environ.get("GENERATE_ON_STARTUP", "true").lower()
+        in {"1", "true", "yes"},
+        tape_on_startup=os.environ.get("TAPE_ON_STARTUP", "true").lower()
         in {"1", "true", "yes"},
         feeds=feeds,
     )

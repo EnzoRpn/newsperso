@@ -20,17 +20,21 @@ from .config import load_config
 from .database import (
     get_edition,
     get_item,
+    get_tape,
     init_db,
     latest_edition_date,
     list_editions,
     recent_errors,
     record_error,
+    save_tape,
     search_editions,
     today_key,
     update_item_article,
 )
 from .llm import develop_article
+from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
 from .newsletter import generate_edition
+from .tape import TAPE_INTERVAL_MINUTES, fetch_tape
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s"
@@ -109,11 +113,28 @@ async def _maybe_generate_on_startup() -> None:
             await asyncio.sleep(STARTUP_GENERATION_DELAY)
 
 
+async def _refresh_tape() -> int:
+    """Met à jour le ruban d'informations (aucun LLM impliqué)."""
+    items = await fetch_tape(list(config.feeds))
+    total = save_tape(config.db_path, items)
+    logger.info("ruban actualisé : %s titre(s) en base", total)
+    return total
+
+
+async def _maybe_refresh_tape_on_startup() -> None:
+    if not config.tape_on_startup:
+        return
+    try:
+        await _refresh_tape()
+    except (RuntimeError, httpx.HTTPError) as error:
+        logger.warning("ruban indisponible au démarrage : %s", error)
+
+
 def _next_run_iso() -> str | None:
     scheduler = getattr(app.state, "scheduler", None)
     if scheduler is None:
         return None
-    jobs = scheduler.get_jobs()
+    jobs = [job for job in scheduler.get_jobs() if job.id == "daily_newsletter"]
     if not jobs:
         return None
     next_run = jobs[0].next_run_time
@@ -125,6 +146,7 @@ async def lifespan(application: FastAPI):
     init_db(config.db_path)
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
     from apscheduler.triggers.cron import CronTrigger
+    from apscheduler.triggers.interval import IntervalTrigger
 
     scheduler = AsyncIOScheduler(timezone=config.timezone)
     scheduler.add_job(
@@ -134,13 +156,22 @@ async def lifespan(application: FastAPI):
         misfire_grace_time=3600,
         coalesce=True,
     )
+    scheduler.add_job(
+        _refresh_tape,
+        IntervalTrigger(minutes=TAPE_INTERVAL_MINUTES),
+        id="news_tape",
+        max_instances=1,
+        coalesce=True,
+    )
     scheduler.start()
     application.state.scheduler = scheduler
     startup_task = asyncio.create_task(_maybe_generate_on_startup())
+    tape_task = asyncio.create_task(_maybe_refresh_tape_on_startup())
     try:
         yield
     finally:
         startup_task.cancel()
+        tape_task.cancel()
         scheduler.shutdown(wait=False)
 
 
@@ -221,6 +252,21 @@ async def api_search(q: str) -> list[dict]:
 @app.get("/api/errors")
 async def api_errors() -> list[dict]:
     return recent_errors(config.db_path)
+
+
+@app.get("/api/tape")
+async def api_tape(limit: int = 100) -> list[dict]:
+    """Ruban d'informations en continu (flux RSS, sans synthèse LLM)."""
+    return get_tape(config.db_path, limit=limit)
+
+
+@app.get("/api/indicators")
+async def api_indicators() -> list[dict]:
+    """Indicateurs de marché relevés en direct (changes BCE, indices, matières)."""
+    async with httpx.AsyncClient(
+        timeout=MARKET_TIMEOUT, headers={"User-Agent": USER_AGENT}
+    ) as client:
+        return await fetch_indicators(client)
 
 
 @app.post("/api/items/{item_id}/article")

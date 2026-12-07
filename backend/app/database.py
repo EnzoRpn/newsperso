@@ -56,6 +56,18 @@ CREATE TABLE IF NOT EXISTS error_log (
 
 ERROR_LOG_SIZE = 5
 
+TAPE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS news_tape (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL UNIQUE,
+    published_at TEXT NOT NULL DEFAULT ''
+);
+"""
+
+TAPE_MAX_ROWS = 400
+
 ITEM_COLUMNS_MIGRATIONS = (
     "ALTER TABLE items ADD COLUMN source_summary TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE items ADD COLUMN article TEXT NOT NULL DEFAULT ''",
@@ -82,6 +94,7 @@ def init_db(db_path: Path) -> None:
         with connection:
             connection.executescript(SCHEMA)
             connection.executescript(ERROR_SCHEMA)
+            connection.executescript(TAPE_SCHEMA)
             for statement in ITEM_COLUMNS_MIGRATIONS + EDITION_COLUMNS_MIGRATIONS:
                 try:
                     connection.execute(statement)
@@ -271,6 +284,53 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
         ).fetchall()
         edition["items"] = [dict(item) for item in items]
         return edition
+    finally:
+        connection.close()
+
+
+def save_tape(
+    db_path: Path,
+    items: list,
+    max_rows: int = TAPE_MAX_ROWS,
+) -> int:
+    """Ajoute les titres au ruban (dédupliqués par URL) ; renvoie le total."""
+    with _writer(db_path) as connection:
+        for item in items:
+            if not item.url or not item.title:
+                continue
+            connection.execute(
+                """INSERT INTO news_tape (source, title, url, published_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(url) DO NOTHING""",
+                (
+                    item.source,
+                    item.title,
+                    item.url,
+                    item.published_at.isoformat(timespec="seconds")
+                    if item.published_at
+                    else "",
+                ),
+            )
+        connection.execute(
+            """DELETE FROM news_tape WHERE id NOT IN (
+                   SELECT id FROM news_tape ORDER BY id DESC LIMIT ?
+               )""",
+            (max_rows,),
+        )
+        total = connection.execute("SELECT COUNT(*) FROM news_tape").fetchone()[0]
+    return int(total)
+
+
+def get_tape(db_path: Path, limit: int = 100) -> list[dict]:
+    connection = connect(db_path)
+    try:
+        rows = connection.execute(
+            """SELECT source, title, url, published_at FROM news_tape
+               ORDER BY (published_at = ''), published_at DESC, id DESC
+               LIMIT ?""",
+            (max(1, min(limit, TAPE_MAX_ROWS)),),
+        ).fetchall()
+        return [dict(row) for row in rows]
     finally:
         connection.close()
 

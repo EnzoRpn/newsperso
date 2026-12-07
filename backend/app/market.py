@@ -14,7 +14,7 @@ import asyncio
 import csv
 import io
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
@@ -76,6 +76,7 @@ class Indicator:
     value: float
     change_pct: float | None
     source: str
+    history: list[float] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -109,6 +110,9 @@ async def _fetch_frankfurter(client: httpx.AsyncClient) -> list[Indicator]:
         value, prior = last.get(code), previous.get(code)
         if not value or not prior:
             continue
+        history = [float(rates[date][code]) for date in dates if rates[date].get(code)][
+            -8:
+        ]
         indicators.append(
             Indicator(
                 symbol=code,
@@ -117,6 +121,7 @@ async def _fetch_frankfurter(client: httpx.AsyncClient) -> list[Indicator]:
                 value=float(value),
                 change_pct=round((float(value) / float(prior) - 1) * 100, 2),
                 source="Banque centrale européenne (Frankfurter)",
+                history=history,
             )
         )
     return indicators
@@ -147,6 +152,7 @@ async def _fetch_stooq(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator 
         value=closes[-1],
         change_pct=_change_pct(closes),
         source="Stooq",
+        history=closes[-8:],
     )
 
 
@@ -172,6 +178,7 @@ async def _fetch_yahoo(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator:
         value=closes[-1],
         change_pct=_change_pct(closes),
         source="Yahoo Finance",
+        history=closes[-8:],
     )
 
 

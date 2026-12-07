@@ -139,7 +139,25 @@ def test_indicator_as_dict() -> None:
     payload = indicator.as_dict()
     assert payload["symbol"] == "^cac"
     assert payload["change_pct"] == 0.76
-    assert set(payload) == {"symbol", "label", "kind", "value", "change_pct", "source"}
+    assert set(payload) == {
+        "symbol",
+        "label",
+        "kind",
+        "value",
+        "change_pct",
+        "source",
+        "history",
+    }
+    assert payload["history"] == []
+
+
+def test_stooq_indicator_includes_history() -> None:
+    body = "Date,Close\n" + "".join(
+        f"2026-12-0{day},1{day}00.0\n" for day in range(1, 9)
+    )
+    closes = _parse_stooq_closes(body)
+    assert len(closes) == 8
+    assert closes[-1] == 1800.0
 
 
 @pytest.mark.parametrize(

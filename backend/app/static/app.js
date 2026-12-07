@@ -257,31 +257,134 @@ function formatIndicatorValue(indicator) {
   return priceFormat.format(indicator.value);
 }
 
+function sparkline(history) {
+  if (!history || history.length < 2) return "";
+  const min = Math.min(...history);
+  const max = Math.max(...history);
+  const range = max - min || 1;
+  const points = history
+    .map((value, index) => {
+      const x = (index / (history.length - 1)) * 100;
+      const y = 28 - ((value - min) / range) * 24 + 1;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  const up = history[history.length - 1] >= history[0];
+  return `<svg class="sparkline" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}" fill="none" stroke="${up ? "var(--ok)" : "var(--danger)"}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function indicatorCard(indicator) {
+  const change =
+    indicator.change_pct == null
+      ? '<span class="indicator-change">n/d</span>'
+      : `<span class="indicator-change ${indicator.change_pct >= 0 ? "up" : "down"}">${
+          indicator.change_pct >= 0 ? "▲" : "▼"
+        } ${priceFormat.format(Math.abs(indicator.change_pct))} %</span>`;
+  return `<div class="indicator-card">
+    <span class="indicator-kind">${esc(indicator.kind)}</span>
+    <span class="indicator-label" title="${esc(indicator.label)} · source : ${esc(indicator.source || "")}">${esc(indicator.label)}</span>
+    <span class="indicator-value">${formatIndicatorValue(indicator)}</span>
+    ${change}
+    ${sparkline(indicator.history)}
+  </div>`;
+}
+
+function indicatorsGrid(indicators) {
+  return `<div class="indicators-grid">${indicators.map(indicatorCard).join("")}</div>`;
+}
+
 function indicatorsHtml(indicators) {
   if (!indicators || !indicators.length) return "";
-  const cards = indicators
-    .map((indicator) => {
-      const change =
-        indicator.change_pct == null
-          ? '<span class="indicator-change">n/d</span>'
-          : `<span class="indicator-change ${indicator.change_pct >= 0 ? "up" : "down"}">${
-              indicator.change_pct >= 0 ? "▲" : "▼"
-            } ${priceFormat.format(Math.abs(indicator.change_pct))} %</span>`;
-      return `<div class="indicator-card">
-        <span class="indicator-kind">${esc(indicator.kind)}</span>
-        <span class="indicator-label" title="${esc(indicator.label)} · source : ${esc(indicator.source || "")}">${esc(indicator.label)}</span>
-        <span class="indicator-value">${formatIndicatorValue(indicator)}</span>
-        ${change}
-      </div>`;
-    })
-    .join("");
   return `<section class="indicators">
     <div class="indicators-head">
       <h3>Marchés &amp; indicateurs</h3>
       <p>Données publiques relevées à la génération de l'édition — Banque centrale européenne pour les changes, Stooq pour les indices et matières premières.</p>
     </div>
-    <div class="indicators-grid">${cards}</div>
+    ${indicatorsGrid(indicators)}
   </section>`;
+}
+
+/* ---------- Terminal : ruban + indicateurs en direct ---------- */
+
+function relativeTime(iso) {
+  if (!iso) return "";
+  const then = new Date(iso);
+  if (isNaN(then)) return "";
+  const minutes = Math.round((Date.now() - then.getTime()) / 60000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `il y a ${hours} h`;
+  return `il y a ${Math.round(hours / 24)} j`;
+}
+
+function renderTape(items) {
+  const tape = document.getElementById("tape");
+  if (!items || !items.length) {
+    tape.classList.add("hidden");
+    tape.innerHTML = "";
+    return;
+  }
+  tape.classList.remove("hidden");
+  const links = items
+    .map(
+      (item) =>
+        `<a class="tape-item" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><span class="tape-source">${esc(item.source)}</span>${esc(item.title)}</a>`
+    )
+    .join("");
+  tape.innerHTML = `<div class="tape-track">${links}${links}</div>`;
+}
+
+function renderLiveIndicators(indicators) {
+  const zone = document.getElementById("indicators-live");
+  if (!indicators || !indicators.length) {
+    zone.classList.add("hidden");
+    zone.innerHTML = "";
+    return;
+  }
+  zone.classList.remove("hidden");
+  zone.innerHTML = `<div class="indicators-head">
+      <h3>Marchés en direct</h3>
+      <p>Changes (Banque centrale européenne), indices et matières premières — actualisation automatique chaque minute.</p>
+    </div>
+    ${indicatorsGrid(indicators)}`;
+}
+
+function renderTapeList(items) {
+  const zone = document.getElementById("tape-list");
+  if (!items || !items.length) {
+    zone.classList.add("hidden");
+    zone.innerHTML = "";
+    return;
+  }
+  zone.classList.remove("hidden");
+  zone.innerHTML = `<div class="indicators-head">
+      <h3>Fil marchés &amp; monde</h3>
+      <p>Derniers titres des rédactions suivies, rafraîchis automatiquement — sans synthèse, source cliquable.</p>
+    </div>
+    <ul class="tape-entries">${items
+      .map(
+        (item) => `<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
+          <span class="tape-source">${esc(item.source)}</span>
+          <span class="tape-title">${esc(item.title)}</span>
+          <span class="tape-time">${esc(relativeTime(item.published_at))}</span>
+        </a></li>`
+      )
+      .join("")}</ul>`;
+}
+
+async function refreshTerminal() {
+  let tape = [];
+  let indicators = [];
+  try {
+    tape = await api("/api/tape?limit=60");
+  } catch (e) { /* ruban indisponible */ }
+  try {
+    indicators = await api("/api/indicators");
+  } catch (e) { /* indicateurs indisponibles */ }
+  renderTape(tape);
+  renderTapeList(tape.slice(0, 30));
+  renderLiveIndicators(indicators);
 }
 
 function barsHtml(rows, colorOf) {
@@ -545,3 +648,5 @@ async function generate() {
 
 document.getElementById("btn-generate").addEventListener("click", generate);
 refreshStatus().then(refreshEditions).then(refreshErrors);
+refreshTerminal();
+setInterval(refreshTerminal, 60000);

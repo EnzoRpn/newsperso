@@ -658,3 +658,94 @@ html, body {
   }
   .edition, .content { color: #111; }
 }
+
+/* ---------- Terminal : ruban défilant, direct, fil ---------- */
+
+.terminal-gap { height: 0.5rem; }
+.tape {
+  overflow: hidden;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 0.45rem 0;
+  margin-bottom: 1rem;
+}
+.tape-track {
+  display: inline-flex;
+  gap: 2.2rem;
+  white-space: nowrap;
+  animation: tape-scroll 120s linear infinite;
+  padding-left: 1rem;
+}
+.tape:hover .tape-track { animation-play-state: paused; }
+@keyframes tape-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.tape-item {
+  color: var(--text);
+  font-size: 0.82rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.tape-item:hover { color: var(--link); }
+.tape-source {
+  color: var(--accent);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  flex-shrink: 0;
+}
+.tape-list {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.4rem;
+}
+.tape-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tape-entries li {
+  border-bottom: 1px solid var(--border);
+}
+.tape-entries li:last-child { border-bottom: none; }
+.tape-entries a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  padding: 0.5rem 0.2rem;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.86rem;
+}
+.tape-entries a:hover .tape-title { color: var(--link); }
+.tape-entries .tape-source {
+  flex: 0 0 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tape-entries .tape-title {
+  flex: 1;
+  min-width: 0;
+}
+.tape-entries .tape-time {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.sparkline {
+  width: 100%;
+  height: 26px;
+  margin-top: 0.25rem;
+  opacity: 0.9;
+}
