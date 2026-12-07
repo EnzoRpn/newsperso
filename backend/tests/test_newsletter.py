@@ -72,7 +72,7 @@ def test_load_config_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert config.ollama_model == "mistral"
     assert config.hour == 7
     assert config.max_items == 10
-    assert len(config.feeds) == 10
+    assert len(config.feeds) == 14
 
 
 def test_load_config_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -266,3 +266,30 @@ def test_clean_excerpt_truncates_long_text() -> None:
     cleaned = _clean_excerpt(text)
     assert cleaned.endswith(" …")
     assert len(cleaned) < 900
+
+
+def test_normalize_region() -> None:
+    from app.newsletter import normalize_region
+
+    assert normalize_region("France") == "France"
+    assert normalize_region("asie") == "Asie & Océanie"
+    assert normalize_region("États-Unis") == "Amériques"
+    assert normalize_region("union européenne") == "Europe"
+    assert normalize_region("moyen-orient") == "Monde"
+    assert normalize_region("planète Mars") == "Monde"
+    assert normalize_region("") == "Monde"
+    assert normalize_region(None) == "Monde"
+
+
+def test_post_process_normalizes_region() -> None:
+    from app.newsletter import post_process
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde", title="BCE : tensions", url="https://example.com/bce"
+        )
+    ]
+    digest = _digest()
+    digest.items[0].region = "Europe de l'Est"
+    post_process(digest, feed_items)
+    assert digest.items[0].region == "Europe"

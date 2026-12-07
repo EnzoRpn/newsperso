@@ -9,7 +9,7 @@ import re
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
-from .config import TOPICS
+from .config import REGIONS, TOPICS
 
 logger = logging.getLogger("newsperso.llm")
 
@@ -20,6 +20,7 @@ NUM_CTX = 8192
 ARTICLE_NUM_PREDICT = 1200
 
 TOPICS_HINT = " ; ".join(TOPICS)
+REGIONS_HINT = " ; ".join(REGIONS)
 
 SYSTEM_PROMPT = (
     "Tu es rédacteur en chef d'une newsletter quotidienne française d'actualité "
@@ -33,16 +34,17 @@ USER_PROMPT_TEMPLATE = """Voici les dépêches brutes du jour, issues de plusieu
 Consignes :
 1. Sélectionne les {max_items} informations les plus importantes et distinctes des dernières 24 heures ; fusionne les doublons qui décrivent le même événement et garde la source la plus pertinente pour chacun.
 2. Classe chaque information dans un des thèmes : {topics}.
-3. Pour chaque information : un titre factuel en français, un résumé de 2 à 3 phrases (qui, quoi, où, pourquoi c'est important), le nom et l'URL EXACTE de la source fournie ci-dessus, sans jamais inventer d'URL.
-4. "headline" : une phrase qui résume la journée. "essential" : exactement 3 points clés d'une ligne chacun.
-5. "explain_title" et "explain_body" : un encadré pédagogique « Pour comprendre » : choisis un concept, un enjeu ou un contexte présent dans l'actualité du jour et explique-le en 4 à 6 phrases claires, accessibles à un lecteur non spécialiste.
+3. Classe aussi chaque information dans une zone géographique : {regions} (utilise « Monde » pour un sujet global ou hors des zones listées).
+4. Pour chaque information : un titre factuel en français, un résumé de 2 à 3 phrases (qui, quoi, où, pourquoi c'est important), le nom et l'URL EXACTE de la source fournie ci-dessus, sans jamais inventer d'URL.
+5. "headline" : une phrase qui résume la journée. "essential" : exactement 3 points clés d'une ligne chacun.
+6. "explain_title" et "explain_body" : un encadré pédagogique « Pour comprendre » : choisis un concept, un enjeu ou un contexte présent dans l'actualité du jour et explique-le en 4 à 6 phrases claires, accessibles à un lecteur non spécialiste.
 
 Réponds en français, ton neutre et factuel, avec ce format JSON exact :
 {{
   "headline": "...",
   "essential": ["...", "...", "..."],
   "items": [
-    {{"topic": "...", "title": "...", "summary": "...", "source_name": "...", "source_url": "..."}}
+    {{"topic": "...", "region": "...", "title": "...", "summary": "...", "source_name": "...", "source_url": "..."}}
   ],
   "explain_title": "...",
   "explain_body": "..."
@@ -51,6 +53,7 @@ Réponds en français, ton neutre et factuel, avec ce format JSON exact :
 
 class DigestItem(BaseModel):
     topic: str = Field(description=f"Un des thèmes : {TOPICS_HINT}")
+    region: str = Field(default="Monde", description=f"Une des zones : {REGIONS_HINT}")
     title: str
     summary: str
     source_name: str = ""
@@ -108,6 +111,7 @@ def build_prompt(
         depeches="\n".join(items),
         max_items=max_items,
         topics=" ; ".join(topics or TOPICS),
+        regions=REGIONS_HINT,
         dedupe=dedupe_block,
     )
 

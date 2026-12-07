@@ -275,3 +275,14 @@ async def test_summarize_retries_once_on_llm_error(
     digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
     assert calls["count"] == 2
     assert digest.headline.startswith("Journée dense")
+
+
+def test_parse_digest_with_region() -> None:
+    payload = VALID_DIGEST | {"items": [VALID_DIGEST["items"][0] | {"region": "Asie"}]}
+    digest = parse_digest(json.dumps(payload))
+    assert digest.items[0].region == "Asie"
+
+
+def test_parse_digest_without_region_defaults_to_monde() -> None:
+    digest = parse_digest(json.dumps(VALID_DIGEST))
+    assert digest.items[0].region == "Monde"

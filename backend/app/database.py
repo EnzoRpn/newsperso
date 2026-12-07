@@ -59,6 +59,7 @@ ERROR_LOG_SIZE = 5
 ITEM_COLUMNS_MIGRATIONS = (
     "ALTER TABLE items ADD COLUMN source_summary TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE items ADD COLUMN article TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE items ADD COLUMN region TEXT NOT NULL DEFAULT 'Monde'",
 )
 
 
@@ -206,13 +207,14 @@ def save_edition(
         for position, item in enumerate(digest.items):
             connection.execute(
                 """INSERT INTO items
-                   (edition_id, position, topic, title, summary, source_name,
-                    source_url, source_summary)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (edition_id, position, topic, region, title, summary,
+                    source_name, source_url, source_summary)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     edition_id,
                     position,
                     item.topic,
+                    item.region,
                     item.title,
                     item.summary,
                     item.source_name,
@@ -250,7 +252,7 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
         edition = dict(row)
         edition["essential"] = json.loads(edition["essential"])
         items = connection.execute(
-            """SELECT id, topic, title, summary, source_name, source_url,
+            """SELECT id, topic, region, title, summary, source_name, source_url,
                       source_summary, article
                FROM items WHERE edition_id = ? ORDER BY position""",
             (edition_id,),
@@ -359,7 +361,7 @@ def get_item(db_path: Path, item_id: int) -> dict | None:
     connection = connect(db_path)
     try:
         row = connection.execute(
-            """SELECT id, edition_id, topic, title, summary, source_name,
+            """SELECT id, edition_id, topic, region, title, summary, source_name,
                       source_url, source_summary, article
                FROM items WHERE id = ?""",
             (item_id,),

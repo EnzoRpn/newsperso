@@ -17,6 +17,18 @@ DEFAULT_FEEDS = (
     ("https://www.theguardian.com/uk/business/rss", "The Guardian"),
     ("https://feeds.bbci.co.uk/news/world/rss.xml", "BBC News"),
     ("https://feeds.bbci.co.uk/news/business/rss.xml", "BBC News"),
+    ("https://www.aljazeera.com/xml/rss/all.xml", "Al Jazeera"),
+    ("https://www.cbc.ca/webfeed/rss/rss-world", "CBC News"),
+    ("https://asia.nikkei.com/rss/feed/nar", "Nikkei Asia"),
+    ("https://www.batimes.com.ar/feed", "Buenos Aires Times"),
+)
+
+REGIONS = (
+    "France",
+    "Europe",
+    "Asie & Océanie",
+    "Amériques",
+    "Monde",
 )
 
 TOPICS = (

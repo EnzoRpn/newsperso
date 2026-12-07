@@ -266,3 +266,19 @@ def test_update_item_article(tmp_path) -> None:
     assert item["article"] == "Paragraphe un.\n\nParagraphe deux."
     updated = get_edition(db, edition_id)
     assert updated["items"][0]["article"] == "Paragraphe un.\n\nParagraphe deux."
+
+
+def test_region_roundtrip(tmp_path) -> None:
+    from app.database import get_edition, get_item
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    digest = _digest()
+    digest.items[0].region = "France"
+    edition_id = save_edition(db, digest, "# Markdown", "ollama", "mistral")
+
+    edition = get_edition(db, edition_id)
+    assert edition["items"][0]["region"] == "France"
+    assert edition["items"][1]["region"] == "Monde"
+    item = get_item(db, edition["items"][0]["id"])
+    assert item["region"] == "France"

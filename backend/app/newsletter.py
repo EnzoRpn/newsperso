@@ -8,7 +8,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
-from .config import TOPICS, Config
+from .config import REGIONS, TOPICS, Config
 from .database import get_edition, recent_headlines, save_edition, today_key
 from .feeds import FeedItem, fetch_feeds
 from .llm import Digest, DigestItem, summarize
@@ -70,6 +70,36 @@ TOPIC_ALIASES = {
 
 TOPIC_MATCH_THRESHOLD = 0.55
 
+REGION_ALIASES = {
+    "france": "France",
+    "paris": "France",
+    "hexagone": "France",
+    "europe": "Europe",
+    "ue": "Europe",
+    "union européenne": "Europe",
+    "asie": "Asie & Océanie",
+    "océanie": "Asie & Océanie",
+    "oceanie": "Asie & Océanie",
+    "chine": "Asie & Océanie",
+    "japon": "Asie & Océanie",
+    "australie": "Asie & Océanie",
+    "inde": "Asie & Océanie",
+    "amérique": "Amériques",
+    "amerique": "Amériques",
+    "amériques": "Amériques",
+    "etats-unis": "Amériques",
+    "états-unis": "Amériques",
+    "canada": "Amériques",
+    "brésil": "Amériques",
+    "bresil": "Amériques",
+    "amérique latine": "Amériques",
+    "moyen-orient": "Monde",
+    "afrique": "Monde",
+    "international": "Monde",
+    "monde": "Monde",
+    "global": "Monde",
+}
+
 
 def normalize_topic(topic: str | None, topics: tuple[str, ...] = TOPICS) -> str:
     """Ramène le thème choisi par le LLM vers la liste canonique (ou « Autre »)."""
@@ -81,6 +111,18 @@ def normalize_topic(topic: str | None, topics: tuple[str, ...] = TOPICS) -> str:
         if needle in lower and canonical in topics:
             return canonical
     return "Autre"
+
+
+def normalize_region(region: str | None) -> str:
+    """Ramène la zone choisie par le LLM vers la liste canonique (ou « Monde »)."""
+    raw = (region or "").strip()
+    if raw in REGIONS:
+        return raw
+    lower = raw.lower()
+    for needle, canonical in REGION_ALIASES.items():
+        if needle in lower:
+            return canonical
+    return "Monde"
 
 
 def _best_source_match(
@@ -132,6 +174,7 @@ def post_process(
     """Normalise les thèmes et fiabilise les sources avant stockage."""
     for item in digest.items:
         item.topic = normalize_topic(item.topic, topics)
+        item.region = normalize_region(item.region)
     return sanitize_sources(digest, feed_items)
 
 

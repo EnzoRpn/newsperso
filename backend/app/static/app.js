@@ -195,6 +195,7 @@ async function refreshEditions() {
 
 async function selectEdition(id) {
   currentEditionId = id;
+  regionFilter = "Toutes";
   document.querySelectorAll(".edition-entry").forEach((el) => el.classList.remove("active"));
   const active = [...document.querySelectorAll(".edition-entry")].find(
     (_, index) => editions[index] && editions[index].id === id
@@ -205,12 +206,59 @@ async function selectEdition(id) {
   renderEdition(edition);
 }
 
+const REGION_ORDER = ["France", "Europe", "Asie & Océanie", "Amériques", "Monde"];
+let regionFilter = "Toutes";
+let lastEdition = null;
+
+function regionCounts(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const region = item.region || "Monde";
+    counts.set(region, (counts.get(region) || 0) + 1);
+  }
+  return REGION_ORDER.filter((region) => counts.has(region))
+    .map((region) => ({ region, count: counts.get(region) }));
+}
+
+function topicCounts(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const topic = normalizeTopic(item.topic);
+    counts.set(topic, (counts.get(topic) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([topic, count]) => ({ topic, count }));
+}
+
+function barsHtml(rows, colorOf) {
+  if (!rows.length) return "";
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  return `<div class="bars">${rows
+    .map((row) => {
+      const percent = Math.round((row.count / total) * 100);
+      return `<div class="bar-row">
+        <span class="bar-label">${esc(row.region || row.topic)}</span>
+        <span class="bar-track"><span class="bar-fill" style="width:${percent}%;background:${colorOf(row.region || row.topic)}"></span></span>
+        <span class="bar-value">${row.count}</span>
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
 function renderEdition(edition) {
   const container = document.getElementById("edition");
   container.classList.remove("hidden");
+  lastEdition = edition;
+
+  const regions = regionCounts(edition.items);
+  const visibleItems =
+    regionFilter === "Toutes"
+      ? edition.items
+      : edition.items.filter((item) => (item.region || "Monde") === regionFilter);
 
   const byTopic = new Map();
-  for (const item of edition.items) {
+  for (const item of visibleItems) {
     const topic = normalizeTopic(item.topic);
     if (!byTopic.has(topic)) byTopic.set(topic, []);
     byTopic.get(topic).push(item);
@@ -226,6 +274,9 @@ function renderEdition(edition) {
       .map(
         (item) => `
         <div class="article-card">
+          <div class="card-meta">
+            <span class="region-badge" style="border-color:${topicColor(topic)};color:${topicColor(topic)}">${esc(item.region || "Monde")}</span>
+          </div>
           <h3 class="article-title" data-item-id="${item.id}" title="Cliquez pour lire l'article détaillé">${esc(item.title)}<span class="expand-mark" aria-hidden="true">＋</span></h3>
           <p>${esc(item.summary)}</p>
           <div class="article-detail hidden" id="detail-${item.id}"></div>
@@ -247,16 +298,42 @@ function renderEdition(edition) {
       </section>`;
   }
 
+  const tabs = [`<button class="region-tab${regionFilter === "Toutes" ? " active" : ""}" data-region="Toutes">Toutes <span class="tab-count">${edition.items.length}</span></button>`]
+    .concat(
+      regions.map(
+        (entry) =>
+          `<button class="region-tab${regionFilter === entry.region ? " active" : ""}" data-region="${esc(entry.region)}">${esc(entry.region)} <span class="tab-count">${entry.count}</span></button>`
+      )
+    )
+    .join("");
+
+  const emptyFilter =
+    regionFilter !== "Toutes" && visibleItems.length === 0
+      ? '<p class="search-empty">Aucune information dans cette zone pour cette édition.</p>'
+      : "";
+
   container.innerHTML = `
     <header class="edition-header">
       <p class="edition-date">${esc(frenchDate(edition.edition_date))}</p>
       <h1 class="edition-headline">${esc(edition.headline)}</h1>
       <p class="expand-hint">Cliquez sur un titre pour afficher l’article détaillé.</p>
     </header>
+    <nav class="region-tabs" aria-label="Filtrer par zone">${tabs}</nav>
+    <div class="stats-panel">
+      <div class="stats-group">
+        <h4>Par zone</h4>
+        ${barsHtml(regionCounts(edition.items), topicColor)}
+      </div>
+      <div class="stats-group">
+        <h4>Par thème</h4>
+        ${barsHtml(topicCounts(edition.items), topicColor)}
+      </div>
+    </div>
     <div class="essential">
       <h3>L'essentiel</h3>
       <ol>${essentialItems}</ol>
     </div>
+    ${emptyFilter}
     ${sections}
     <div class="explain">
       <span class="explain-label">💡 Pour comprendre</span>
@@ -272,6 +349,12 @@ function renderEdition(edition) {
 
   container.querySelectorAll(".article-title").forEach((el) => {
     el.addEventListener("click", () => toggleArticle(Number(el.dataset.itemId), edition));
+  });
+  container.querySelectorAll(".region-tab").forEach((el) => {
+    el.addEventListener("click", () => {
+      regionFilter = el.dataset.region;
+      renderEdition(lastEdition);
+    });
   });
 }
 
