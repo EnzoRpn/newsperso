@@ -101,6 +101,7 @@ WantedBy=multi-user.target
 | `NEWSLETTER_HOUR` / `NEWSLETTER_MINUTE` | Heure de parution | `7` / `0` |
 | `NEWSLETTER_TIMEZONE` | Fuseau horaire | `Europe/Paris` |
 | `MAX_ITEMS` | Nombre max d'informations par édition (3-20) | `10` |
+| `DEDUPE_DAYS` | Anti-doublons : fenêtre (jours) des éditions déjà parues à exclure (0 = désactivé) | `2` |
 | `GENERATE_ON_STARTUP` | Générer au démarrage si l'édition du jour manque | `true` |
 | `NEWS_FEEDS` | Flux personnalisés : `URL\|Média,URL\|Média` | Le Monde, Le Figaro, La Tribune, The Guardian, BBC News |
 | `DATA_DIR` | Répertoire de données (base SQLite) | `/data` |

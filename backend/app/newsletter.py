@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
 from .config import TOPICS, Config
-from .database import get_edition, save_edition, today_key
-from .feeds import fetch_feeds
+from .database import get_edition, recent_headlines, save_edition, today_key
+from .feeds import FeedItem, fetch_feeds
 from .llm import Digest, DigestItem, summarize
 
 logger = logging.getLogger("newsperso.newsletter")
@@ -29,6 +30,93 @@ FRENCH_MONTHS = (
 )
 
 TOPIC_ORDER = {topic: index for index, topic in enumerate(TOPICS)}
+
+TOPIC_ALIASES = {
+    "economie": "Économie",
+    "économie": "Économie",
+    "bourse": "Économie",
+    "géopolitique": "Géopolitique & diplomatie",
+    "geopolitique": "Géopolitique & diplomatie",
+    "diplomatie": "Géopolitique & diplomatie",
+    "international": "Géopolitique & diplomatie",
+    "conflit": "Conflits & sécurité",
+    "sécurité": "Conflits & sécurité",
+    "securite": "Conflits & sécurité",
+    "guerre": "Conflits & sécurité",
+    "défense": "Conflits & sécurité",
+    "société": "Société",
+    "societe": "Société",
+    "santé": "Société",
+    "éducation": "Société",
+    "science": "Science, tech & climat",
+    "techno": "Science, tech & climat",
+    "tech": "Science, tech & climat",
+    "climat": "Science, tech & climat",
+    "environnement": "Science, tech & climat",
+    "énergie": "Science, tech & climat",
+}
+
+TOPIC_MATCH_THRESHOLD = 0.55
+
+
+def normalize_topic(topic: str | None) -> str:
+    """Ramène le thème choisi par le LLM vers la liste canonique (ou « Autre »)."""
+    raw = (topic or "").strip()
+    if raw in TOPICS:
+        return raw
+    lower = raw.lower()
+    for needle, canonical in TOPIC_ALIASES.items():
+        if needle in lower:
+            return canonical
+    return "Autre"
+
+
+def _best_source_match(
+    item: DigestItem, known_items: list[FeedItem]
+) -> FeedItem | None:
+    best: FeedItem | None = None
+    best_score = 0.0
+    title_lower = item.title.lower()
+    url_tail = item.source_url.rstrip("/").rsplit("/", 1)[-1].lower()
+    for known in known_items:
+        score = SequenceMatcher(None, title_lower, known.title.lower()).ratio()
+        known_tail = known.url.rstrip("/").rsplit("/", 1)[-1].lower()
+        if url_tail and known_tail and url_tail == known_tail:
+            score = max(score, 0.95)
+        if item.source_name and item.source_name == known.source:
+            score = min(1.0, score + 0.1)
+        if score > best_score:
+            best, best_score = known, score
+    if best is not None and best_score >= TOPIC_MATCH_THRESHOLD:
+        return best
+    return None
+
+
+def sanitize_sources(digest: Digest, feed_items: list[FeedItem]) -> Digest:
+    """Remplace ou retire toute URL de source non issue des dépêches collectées."""
+    known_urls = {item.url for item in feed_items if item.url}
+    known_items = [item for item in feed_items if item.url]
+    known_source_names = {item.source for item in feed_items}
+    for item in digest.items:
+        if item.source_url and item.source_url in known_urls:
+            continue
+        match = _best_source_match(item, known_items)
+        if match is not None:
+            item.source_url = match.url
+            if not item.source_name or item.source_name not in known_source_names:
+                item.source_name = match.source
+        else:
+            item.source_url = ""
+            if item.source_name not in known_source_names:
+                item.source_name = ""
+    return digest
+
+
+def post_process(digest: Digest, feed_items: list[FeedItem]) -> Digest:
+    """Normalise les thèmes et fiabilise les sources avant stockage."""
+    for item in digest.items:
+        item.topic = normalize_topic(item.topic)
+    return sanitize_sources(digest, feed_items)
 
 
 def format_french_date(now: datetime) -> str:
@@ -87,6 +175,13 @@ async def generate_edition(config: Config) -> dict:
         )
 
     prompt_lines = [item.as_prompt_line() for item in feed_items]
+    headlines = (
+        recent_headlines(
+            config.db_path, days=config.dedupe_days, timezone=config.timezone
+        )
+        if config.dedupe_days > 0
+        else []
+    )
     digest = await summarize(
         prompt_lines,
         config.max_items,
@@ -95,7 +190,9 @@ async def generate_edition(config: Config) -> dict:
         ollama_model=config.ollama_model,
         mistral_api_key=config.mistral_api_key,
         mistral_model=config.mistral_model,
+        recent_headlines=headlines,
     )
+    digest = post_process(digest, feed_items)
 
     now = datetime.now(ZoneInfo(config.timezone))
     date_label = format_french_date(now)

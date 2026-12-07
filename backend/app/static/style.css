@@ -345,3 +345,46 @@ html, body {
   .topbar { flex-wrap: wrap; }
   .brand-sub { display: none; }
 }
+
+/* ---------- Recherche ---------- */
+
+.search-wrap { margin-bottom: 0.7rem; }
+
+.search-wrap input {
+  width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  padding: 0.5rem 0.75rem;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+.search-wrap input:focus { border-color: var(--accent); }
+.search-wrap input::placeholder { color: var(--text-faint); }
+
+.search-results { display: flex; flex-direction: column; gap: 0.45rem; }
+
+.search-hit { display: block; }
+.search-hit .search-excerpt {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin-top: 0.15rem;
+  word-break: break-word;
+}
+.search-hit mark, .search-excerpt mark {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.search-empty {
+  font-size: 0.82rem;
+  color: var(--text-faint);
+  padding: 0.5rem 0.2rem;
+  margin: 0;
+}

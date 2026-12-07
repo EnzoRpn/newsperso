@@ -25,7 +25,7 @@ SYSTEM_PROMPT = (
 
 USER_PROMPT_TEMPLATE = """Voici les dépêches brutes du jour, issues de plusieurs rédactions :
 
-{depeches}
+{depeches}{dedupe}
 
 Consignes :
 1. Sélectionne les {max_items} informations les plus importantes et distinctes des dernières 24 heures ; fusionne les doublons qui décrivent le même événement et garde la source la plus pertinente pour chacun.
@@ -86,11 +86,23 @@ def parse_digest(raw: str) -> Digest:
     return Digest.model_validate(extract_json(raw))
 
 
-def build_prompt(items: list[str], max_items: int) -> str:
+def build_prompt(
+    items: list[str], max_items: int, recent_headlines: list[str] | None = None
+) -> str:
+    dedupe_block = ""
+    if recent_headlines:
+        headlines = "\n".join(f"- {title}" for title in recent_headlines)
+        dedupe_block = (
+            "\n\nInformations déjà parues dans les éditions précédentes "
+            f"(ne les reprends PAS, sauf évolution majeure survenue ces dernières "
+            "24 heures — dans ce cas, mets en avant uniquement ce qui a changé) :\n"
+            f"{headlines}"
+        )
     return USER_PROMPT_TEMPLATE.format(
         depeches="\n".join(items),
         max_items=max_items,
         topics=TOPICS_HINT,
+        dedupe=dedupe_block,
     )
 
 
@@ -170,6 +182,7 @@ async def summarize(
     ollama_model: str = "mistral",
     mistral_api_key: str = "",
     mistral_model: str = "mistral-medium-latest",
+    recent_headlines: list[str] | None = None,
 ) -> Digest:
     settings = {
         "provider": provider,
@@ -178,7 +191,7 @@ async def summarize(
         "mistral_api_key": mistral_api_key,
         "mistral_model": mistral_model,
     }
-    prompt = build_prompt(prompt_lines, max_items)
+    prompt = build_prompt(prompt_lines, max_items, recent_headlines)
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         raw = await _complete(client, prompt, **settings)
     try:

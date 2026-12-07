@@ -60,6 +60,7 @@ class Config:
     mistral_api_key: str = ""
     mistral_model: str = "mistral-medium-latest"
     max_items: int = 10
+    dedupe_days: int = 2
     hour: int = 7
     minute: int = 0
     timezone: str = "Europe/Paris"
@@ -90,6 +91,7 @@ def load_config() -> Config:
         mistral_api_key=os.environ.get("MISTRAL_API_KEY", ""),
         mistral_model=os.environ.get("MISTRAL_MODEL", "mistral-medium-latest"),
         max_items=max(3, min(20, int(os.environ.get("MAX_ITEMS", "10")))),
+        dedupe_days=max(0, int(os.environ.get("DEDUPE_DAYS", "2"))),
         hour=int(os.environ.get("NEWSLETTER_HOUR", "7")),
         minute=int(os.environ.get("NEWSLETTER_MINUTE", "0")),
         timezone=os.environ.get("NEWSLETTER_TIMEZONE", "Europe/Paris"),

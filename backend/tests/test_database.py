@@ -86,3 +86,78 @@ def test_today_key_format() -> None:
     datetime.strptime(key, "%Y-%m-%d")
     paris_now = datetime.now(ZoneInfo("Europe/Paris"))
     assert key == paris_now.strftime("%Y-%m-%d")
+
+
+def _backdate(db_path, edition_id: int, edition_date: str) -> None:
+    import sqlite3
+
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        "UPDATE editions SET edition_date = ? WHERE id = ?", (edition_date, edition_id)
+    )
+    connection.commit()
+    connection.close()
+
+
+def test_recent_headlines_excludes_today(tmp_path) -> None:
+    from datetime import timedelta
+
+    from app.database import recent_headlines, today_key
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    edition_id = save_edition(db, _digest(), "# Markdown", "ollama", "mistral")
+
+    assert recent_headlines(db, days=2) == []
+
+    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    _backdate(db, edition_id, yesterday)
+    headlines = recent_headlines(db, days=2)
+    assert "BCE : tensions sur les taux" in headlines
+    assert "Sommet européen" in headlines
+
+    assert today_key("Europe/Paris") >= yesterday
+
+
+def test_recent_headlines_cutoff(tmp_path) -> None:
+    from datetime import timedelta
+
+    from app.database import recent_headlines
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    edition_id = save_edition(db, _digest(), "# Markdown", "ollama", "mistral")
+
+    old_date = (datetime.now() - timedelta(days=5)).strftime("%Y-%m-%d")
+    _backdate(db, edition_id, old_date)
+    assert recent_headlines(db, days=2) == []
+    assert recent_headlines(db, days=0) == []
+
+
+def test_search_editions_roundtrip(tmp_path) -> None:
+    from app.database import search_editions
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    edition_id = save_edition(db, _digest(), "# Markdown", "ollama", "mistral")
+
+    results = search_editions(db, "tensions BCE")
+    assert results
+    assert results[0]["id"] == edition_id
+    assert results[0]["headline"]
+    assert results[0]["excerpt"]
+
+    assert search_editions(db, "motinexistantaucunendroit") == []
+
+
+def test_search_editions_edge_cases(tmp_path) -> None:
+    from app.database import search_editions
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    save_edition(db, _digest(), "# Markdown", "ollama", "mistral")
+
+    assert search_editions(db, "") == []
+    assert search_editions(db, "   ") == []
+    assert search_editions(db, "\"' OR 1=1 --") == []
+    assert search_editions(db, "tensions") or search_editions(db, "taux")

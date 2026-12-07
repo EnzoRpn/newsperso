@@ -6,7 +6,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -37,6 +37,15 @@ CREATE TABLE IF NOT EXISTS items (
 );
 """
 
+# Index de recherche plein texte ; FTS5 est absent de certains builds de
+# sqlite3 : la recherche est alors simplement désactivée.
+FTS_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS editions_fts USING fts5(
+    text,
+    edition_id UNINDEXED
+);
+"""
+
 
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -52,8 +61,56 @@ def init_db(db_path: Path) -> None:
     try:
         with connection:
             connection.executescript(SCHEMA)
+            try:
+                connection.executescript(FTS_SCHEMA)
+            except sqlite3.OperationalError:
+                pass
     finally:
         connection.close()
+
+
+def _fts_available(connection: sqlite3.Connection) -> bool:
+    try:
+        connection.execute("SELECT 1 FROM editions_fts LIMIT 1")
+        return True
+    except sqlite3.OperationalError:
+        return False
+
+
+def _index_edition(connection: sqlite3.Connection, edition_id: int) -> None:
+    try:
+        connection.execute(
+            "DELETE FROM editions_fts WHERE edition_id = ?", (edition_id,)
+        )
+        edition = connection.execute(
+            "SELECT headline, explain_title, explain_body FROM editions WHERE id = ?",
+            (edition_id,),
+        ).fetchone()
+        if edition is not None:
+            connection.execute(
+                "INSERT INTO editions_fts (text, edition_id) VALUES (?, ?)",
+                (
+                    " ".join(
+                        (
+                            edition["headline"],
+                            edition["explain_title"],
+                            edition["explain_body"],
+                        )
+                    ),
+                    edition_id,
+                ),
+            )
+        items = connection.execute(
+            "SELECT title, summary FROM items WHERE edition_id = ? ORDER BY position",
+            (edition_id,),
+        ).fetchall()
+        for item in items:
+            connection.execute(
+                "INSERT INTO editions_fts (text, edition_id) VALUES (?, ?)",
+                (" ".join((item["title"], item["summary"])), edition_id),
+            )
+    except sqlite3.OperationalError:
+        pass
 
 
 @contextmanager
@@ -139,6 +196,7 @@ def save_edition(
                     item.source_url,
                 ),
             )
+        _index_edition(connection, edition_id)
     return edition_id
 
 
@@ -174,6 +232,55 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
         ).fetchall()
         edition["items"] = [dict(item) for item in items]
         return edition
+    finally:
+        connection.close()
+
+
+def recent_headlines(
+    db_path: Path, days: int = 2, timezone: str = "Europe/Paris", limit: int = 50
+) -> list[str]:
+    """Titres des éditions des N derniers jours (aujourd'hui exclu)."""
+    if days <= 0:
+        return []
+    now = datetime.now(ZoneInfo(timezone))
+    today = now.strftime("%Y-%m-%d")
+    cutoff = (now - timedelta(days=days)).strftime("%Y-%m-%d")
+    connection = connect(db_path)
+    try:
+        rows = connection.execute(
+            """SELECT i.title FROM items i
+               JOIN editions e ON e.id = i.edition_id
+               WHERE e.edition_date >= ? AND e.edition_date < ?
+               ORDER BY e.edition_date DESC, i.position LIMIT ?""",
+            (cutoff, today, limit),
+        ).fetchall()
+        return [row["title"] for row in rows]
+    finally:
+        connection.close()
+
+
+def search_editions(db_path: Path, query: str, limit: int = 30) -> list[dict]:
+    """Recherche plein texte dans les archives (FTS5) ; [] si indisponible."""
+    tokens = [token for token in query.strip().split() if token]
+    if not tokens:
+        return []
+    match_query = " ".join('"' + token.replace('"', "") + '"' for token in tokens)
+    connection = connect(db_path)
+    try:
+        if not _fts_available(connection):
+            return []
+        rows = connection.execute(
+            """SELECT e.id, e.edition_date, e.headline,
+                      snippet(editions_fts, 0, '⟦', '⟧', '…', 14) AS excerpt
+               FROM editions_fts f
+               JOIN editions e ON e.id = f.edition_id
+               WHERE editions_fts MATCH ?
+               ORDER BY rank LIMIT ?""",
+            (match_query, limit),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    except sqlite3.OperationalError:
+        return []
     finally:
         connection.close()
 

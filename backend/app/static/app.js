@@ -96,6 +96,9 @@ async function refreshStatus() {
 
   if (status.generating) {
     setStatusPill("busy", "Génération en cours…");
+  } else if (status.llm && (!status.llm.reachable || !status.llm.model_ready)) {
+    setStatusPill("error", "LLM indisponible");
+    showBanner(`Synthèse impossible : ${status.llm.detail}`);
   } else if (status.last_error) {
     setStatusPill("error", "Erreur de génération");
     showBanner(`Dernière génération en échec : ${status.last_error}`);
@@ -227,6 +230,67 @@ function renderEdition(edition) {
       </a>
     </footer>`;
 }
+
+/* ---------- Recherche ---------- */
+
+const searchInput = document.getElementById("search-input");
+const searchResults = document.getElementById("search-results");
+const editionsList = document.getElementById("editions-list");
+let searchTimer = null;
+
+function renderSearchResults(results, query) {
+  if (!query) {
+    searchResults.classList.add("hidden");
+    searchResults.innerHTML = "";
+    editionsList.classList.remove("hidden");
+    return;
+  }
+  editionsList.classList.add("hidden");
+  searchResults.classList.remove("hidden");
+  if (!results.length) {
+    searchResults.innerHTML = '<p class="search-empty">Aucun résultat dans les archives.</p>';
+    return;
+  }
+  searchResults.innerHTML = results
+    .map(
+      (result) => `
+      <button class="edition-entry search-hit" data-edition="${result.id}">
+        <div class="entry-date">${esc(frenchDate(result.edition_date))}</div>
+        <div class="search-excerpt">${esc(result.excerpt)
+          .replaceAll("⟦", "<mark>")
+          .replaceAll("⟧", "</mark>")}</div>
+      </button>`
+    )
+    .join("");
+  searchResults.querySelectorAll(".search-hit").forEach((el) => {
+    el.addEventListener("click", async () => {
+      await selectEdition(Number(el.dataset.edition));
+      searchInput.value = "";
+      renderSearchResults([], "");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+}
+
+async function runSearch(query) {
+  try {
+    const results = await api(`/api/search?q=${encodeURIComponent(query)}`);
+    renderSearchResults(results, query);
+  } catch (e) {
+    searchResults.classList.remove("hidden");
+    searchResults.innerHTML = '<p class="search-empty">Recherche indisponible.</p>';
+  }
+}
+
+searchInput.addEventListener("input", () => {
+  const query = searchInput.value.trim();
+  clearTimeout(searchTimer);
+  if (!query) {
+    renderSearchResults([], "");
+    return;
+  }
+  searchTimer = setTimeout(() => runSearch(query), 300);
+});
 
 /* ---------- Génération ---------- */
 

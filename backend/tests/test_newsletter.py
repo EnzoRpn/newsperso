@@ -126,3 +126,110 @@ async def test_generate_edition_without_feeds_fails(
     init_db(config.db_path)
     with pytest.raises(RuntimeError, match="aucune dépêche"):
         await generate_edition(config)
+
+
+def test_normalize_topic() -> None:
+    from app.newsletter import normalize_topic
+
+    assert normalize_topic("Économie") == "Économie"
+    assert normalize_topic("économie mondiale") == "Économie"
+    assert normalize_topic("Economie") == "Économie"
+    assert normalize_topic("Géopolitique") == "Géopolitique & diplomatie"
+    assert normalize_topic("conflits armés") == "Conflits & sécurité"
+    assert normalize_topic("climat et énergie") == "Science, tech & climat"
+    assert normalize_topic("Sport") == "Autre"
+    assert normalize_topic("") == "Autre"
+    assert normalize_topic(None) == "Autre"
+
+
+def test_sanitize_sources_keeps_known_url() -> None:
+    from app.newsletter import sanitize_sources
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde", title="BCE : tensions", url="https://example.com/bce"
+        )
+    ]
+    digest = _digest()
+    sanitize_sources(digest, feed_items)
+    assert digest.items[0].source_url == "https://example.com/bce"
+    assert digest.items[0].source_name == "Le Monde"
+
+
+def test_sanitize_sources_repairs_similar_title() -> None:
+    from app.newsletter import sanitize_sources
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde",
+            title="BCE : nouvelles tensions sur les taux directeurs",
+            url="https://lemonde.example/bce-tensions",
+        )
+    ]
+    digest = _digest()
+    digest.items[0].source_url = "https://site-invente.example/article-faux"
+    digest.items[0].source_name = "Le Monde"
+    sanitize_sources(digest, feed_items)
+    assert digest.items[0].source_url == "https://lemonde.example/bce-tensions"
+    assert digest.items[0].source_name == "Le Monde"
+
+
+def test_sanitize_sources_drops_unknown() -> None:
+    from app.newsletter import sanitize_sources
+
+    feed_items = [
+        FeedItem(
+            source="BBC News", title="Sommet européen", url="https://bbc.example/summit"
+        )
+    ]
+    digest = _digest()
+    digest.items[0].source_url = "https://invente.example/lien-fantome"
+    digest.items[0].source_name = "Journal Mystère"
+    sanitize_sources(digest, feed_items)
+    assert digest.items[0].source_url == ""
+    assert digest.items[0].source_name == ""
+
+
+def test_post_process_normalizes_topics() -> None:
+    from app.newsletter import post_process
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde", title="BCE : tensions", url="https://example.com/bce"
+        )
+    ]
+    digest = _digest()
+    digest.items[0].topic = "économie et monnaie"
+    post_process(digest, feed_items)
+    assert digest.items[0].topic == "Économie"
+
+
+async def test_generate_edition_dedupes_with_history(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.database import init_db
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde",
+            title="BCE : nouvelles tensions sur les taux",
+            url="https://example.com/bce",
+        )
+    ]
+    summarize_mock = AsyncMock(return_value=_digest())
+    monkeypatch.setattr(
+        "app.newsletter.fetch_feeds", AsyncMock(return_value=feed_items)
+    )
+    monkeypatch.setattr("app.newsletter.summarize", summarize_mock)
+
+    config = Config(data_dir=tmp_path)
+    init_db(config.db_path)
+    await generate_edition(config)
+
+    kwargs = summarize_mock.await_args.kwargs
+    assert kwargs["recent_headlines"] == []
+
+    # Seconde génération le même jour : l'historique exclut l'édition du jour
+    summarize_mock.reset_mock()
+    await generate_edition(config)
+    assert summarize_mock.await_args.kwargs["recent_headlines"] == []

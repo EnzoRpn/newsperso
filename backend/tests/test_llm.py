@@ -153,3 +153,14 @@ async def test_summarize_retries_on_invalid_json(
     digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
     assert calls["count"] == 2
     assert digest.headline.startswith("Journée dense")
+
+
+def test_build_prompt_includes_recent_headlines() -> None:
+    prompt = build_prompt(["- source: X"], 5, recent_headlines=["Titre hier"])
+    assert "déjà parues" in prompt
+    assert "Titre hier" in prompt
+
+
+def test_build_prompt_without_recent_headlines() -> None:
+    prompt = build_prompt(["- source: X"], 5)
+    assert "déjà parues" not in prompt

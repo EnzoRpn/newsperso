@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,6 +21,7 @@ from .database import (
     init_db,
     latest_edition_date,
     list_editions,
+    search_editions,
     today_key,
 )
 from .llm import LLMAuthError, LLMError
@@ -118,6 +121,57 @@ async def lifespan(application: FastAPI):
 app = FastAPI(title="newsperso", lifespan=lifespan)
 
 
+LLM_CHECK_INTERVAL = 30.0
+_llm_cache: dict = {
+    "checked_at": 0.0,
+    "value": {"reachable": True, "model_ready": True, "detail": ""},
+}
+
+
+async def _check_llm() -> dict:
+    """Disponibilité du fournisseur LLM, réévaluée au plus toutes les 30 s."""
+    now = time.monotonic()
+    if now - _llm_cache["checked_at"] < LLM_CHECK_INTERVAL:
+        return _llm_cache["value"]
+    if config.provider == "ollama":
+        try:
+            async with httpx.AsyncClient(timeout=2.5) as client:
+                response = await client.get(f"{config.ollama_url}/api/tags")
+                response.raise_for_status()
+                names = [
+                    str(model.get("name", ""))
+                    for model in response.json().get("models", [])
+                ]
+                model_ready = any(
+                    name == config.ollama_model
+                    or name.split(":", 1)[0] == config.ollama_model
+                    for name in names
+                )
+                value = {
+                    "reachable": True,
+                    "model_ready": model_ready,
+                    "detail": ""
+                    if model_ready
+                    else f"modèle « {config.ollama_model} » absent d'Ollama "
+                    f"(ollama pull {config.ollama_model})",
+                }
+        except (httpx.HTTPError, ValueError):
+            value = {
+                "reachable": False,
+                "model_ready": False,
+                "detail": f"Ollama injoignable ({config.ollama_url})",
+            }
+    else:
+        ready = bool(config.mistral_api_key)
+        value = {
+            "reachable": ready,
+            "model_ready": ready,
+            "detail": "" if ready else "MISTRAL_API_KEY non configurée",
+        }
+    _llm_cache.update(checked_at=now, value=value)
+    return value
+
+
 @app.get("/api/status")
 async def api_status() -> dict:
     status["next_run"] = _next_run_iso()
@@ -128,8 +182,14 @@ async def api_status() -> dict:
         else config.ollama_model,
         "schedule": f"{config.hour:02d}:{config.minute:02d} ({config.timezone})",
         "feeds": [{"url": url, "name": name} for url, name in config.feeds],
+        "llm": await _check_llm(),
         **status,
     }
+
+
+@app.get("/api/search")
+async def api_search(q: str) -> list[dict]:
+    return search_editions(config.db_path, q)
 
 
 @app.get("/api/editions")
