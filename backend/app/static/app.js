@@ -159,7 +159,7 @@ async function refreshErrors() {
       (entry) => `
       <li>
         <span class="error-date">${esc(entry.created_at.replace("T", " "))}</span>
-        <span class="error-message">${esc(entry.message)}</span>
+        <span class="error-message" title="${esc(entry.message)}">${esc(entry.message)}</span>
       </li>`
     )
     .join("");
