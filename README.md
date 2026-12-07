@@ -51,6 +51,15 @@ MISTRAL_API_KEY=votre-clé
 
 Puis `docker compose up -d --build`.
 
+### Avec CasaOS
+
+Utilisez `docker-compose.casaos.yml` (les deux services partent ensemble, sans
+profil) : **Apps → Install custom app → Docker Compose**, collez le fichier,
+puis `docker exec -it newsperso-ollama ollama pull mistral`.
+
+> **Guide pas à pas complet** (installation d'Ollama incluse, dépannage,
+> systemd, sauvegarde) : voir [TUTORIEL.md](TUTORIEL.md).
+
 ---
 
 ## Installation bare-metal (sans Docker)

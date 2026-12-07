@@ -164,3 +164,20 @@ def test_build_prompt_includes_recent_headlines() -> None:
 def test_build_prompt_without_recent_headlines() -> None:
     prompt = build_prompt(["- source: X"], 5)
     assert "déjà parues" not in prompt
+
+
+async def test_summarize_raises_llm_error_after_second_invalid_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.llm import LLMError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"message": {"content": "toujours pas du json"}}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    with pytest.raises(LLMError):
+        await summarize(["- source: X ; titre: Y"], 5, provider="ollama")

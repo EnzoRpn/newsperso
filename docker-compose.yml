@@ -17,6 +17,8 @@ services:
       NEWSLETTER_MINUTE: ${NEWSLETTER_MINUTE:-0}
       NEWSLETTER_TIMEZONE: ${NEWSLETTER_TIMEZONE:-Europe/Paris}
       MAX_ITEMS: ${MAX_ITEMS:-10}
+      DEDUPE_DAYS: ${DEDUPE_DAYS:-2}
+      NEWS_FEEDS: ${NEWS_FEEDS:-}
       GENERATE_ON_STARTUP: ${GENERATE_ON_STARTUP:-true}
       DATA_DIR: /data
     restart: unless-stopped

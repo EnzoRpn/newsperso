@@ -24,7 +24,6 @@ from .database import (
     search_editions,
     today_key,
 )
-from .llm import LLMAuthError, LLMError
 from .newsletter import generate_edition
 
 logging.basicConfig(
@@ -56,7 +55,7 @@ async def _run_generation() -> dict:
                 ZoneInfo(config.timezone)
             ).isoformat(timespec="seconds")
             return edition
-        except (RuntimeError, LLMAuthError, LLMError) as error:
+        except (RuntimeError, httpx.HTTPError) as error:
             status["last_error"] = str(error)
             logger.error("échec de génération : %s", error)
             raise HTTPException(status_code=502, detail=str(error)) from error
@@ -71,16 +70,33 @@ async def _scheduled_generation() -> None:
         pass
 
 
+STARTUP_GENERATION_ATTEMPTS = 3
+STARTUP_GENERATION_DELAY = 30.0
+
+
 async def _maybe_generate_on_startup() -> None:
     if not config.generate_on_startup:
         return
     if latest_edition_date(config.db_path) == today_key(config.timezone):
         return
     logger.info("aucune édition aujourd'hui : génération au démarrage")
-    try:
-        await _run_generation()
-    except HTTPException:
-        pass
+    for attempt in range(1, STARTUP_GENERATION_ATTEMPTS + 1):
+        try:
+            await _run_generation()
+            return
+        except HTTPException:
+            if attempt >= STARTUP_GENERATION_ATTEMPTS:
+                logger.error(
+                    "génération au démarrage abandonnée après %s essais", attempt
+                )
+                return
+            logger.info(
+                "génération au démarrage réessayée dans %s s (essai %s/%s)",
+                STARTUP_GENERATION_DELAY,
+                attempt,
+                STARTUP_GENERATION_ATTEMPTS,
+            )
+            await asyncio.sleep(STARTUP_GENERATION_DELAY)
 
 
 def _next_run_iso() -> str | None:

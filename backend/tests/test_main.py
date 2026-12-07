@@ -1,0 +1,62 @@
+"""Tests du comportement au démarrage."""
+
+from app.config import Config
+from app.main import _maybe_generate_on_startup
+from fastapi import HTTPException
+
+
+async def test_startup_generation_retries_then_abandons(tmp_path, monkeypatch) -> None:
+    from app.database import init_db
+
+    init_db(tmp_path / "newsperso.db")
+    attempts = {"count": 0}
+
+    async def failing_generation() -> dict:
+        attempts["count"] += 1
+        raise HTTPException(status_code=502, detail="LLM injoignable")
+
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, generate_on_startup=True)
+    )
+    monkeypatch.setattr("app.main._run_generation", failing_generation)
+    monkeypatch.setattr("app.main.asyncio.sleep", fake_sleep)
+
+    await _maybe_generate_on_startup()
+
+    assert attempts["count"] == 3
+    assert sleeps == [30.0, 30.0]
+
+
+async def test_startup_generation_skipped_when_disabled(tmp_path, monkeypatch) -> None:
+    async def unexpected() -> dict:
+        raise AssertionError("ne doit pas être appelé")
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, generate_on_startup=False)
+    )
+    monkeypatch.setattr("app.main._run_generation", unexpected)
+
+    await _maybe_generate_on_startup()
+
+
+async def test_startup_generation_success_first_try(tmp_path, monkeypatch) -> None:
+    attempts = {"count": 0}
+
+    async def succeeding_generation() -> dict:
+        attempts["count"] += 1
+        return {"id": 1}
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, generate_on_startup=True)
+    )
+    monkeypatch.setattr("app.main._run_generation", succeeding_generation)
+    monkeypatch.setattr("app.main.latest_edition_date", lambda _path: None)
+
+    await _maybe_generate_on_startup()
+
+    assert attempts["count"] == 1

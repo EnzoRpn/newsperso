@@ -205,4 +205,9 @@ async def summarize(
         )
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             raw = await _complete(client, retry_prompt, **settings)
-        return parse_digest(raw)
+        try:
+            return parse_digest(raw)
+        except (json.JSONDecodeError, ValidationError) as error:
+            raise LLMError(
+                f"sortie LLM invalide après nouvelle tentative : {error}"
+            ) from error
