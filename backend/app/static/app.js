@@ -206,7 +206,15 @@ async function selectEdition(id) {
   renderEdition(edition);
 }
 
-const REGION_ORDER = ["France", "Europe", "Asie & Océanie", "Amériques", "Monde"];
+const REGION_ORDER = [
+  "France",
+  "Europe",
+  "Afrique",
+  "Asie",
+  "Océanie",
+  "Amériques",
+  "Monde",
+];
 let regionFilter = "Toutes";
 let lastEdition = null;
 
@@ -216,8 +224,13 @@ function regionCounts(items) {
     const region = item.region || "Monde";
     counts.set(region, (counts.get(region) || 0) + 1);
   }
-  return REGION_ORDER.filter((region) => counts.has(region))
+  const known = REGION_ORDER.filter((region) => counts.has(region)).map(
+    (region) => ({ region, count: counts.get(region) })
+  );
+  const extra = [...counts.keys()]
+    .filter((region) => !REGION_ORDER.includes(region))
     .map((region) => ({ region, count: counts.get(region) }));
+  return known.concat(extra);
 }
 
 function topicCounts(items) {

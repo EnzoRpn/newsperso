@@ -77,13 +77,19 @@ REGION_ALIASES = {
     "europe": "Europe",
     "ue": "Europe",
     "union européenne": "Europe",
-    "asie": "Asie & Océanie",
-    "océanie": "Asie & Océanie",
-    "oceanie": "Asie & Océanie",
-    "chine": "Asie & Océanie",
-    "japon": "Asie & Océanie",
-    "australie": "Asie & Océanie",
-    "inde": "Asie & Océanie",
+    "asie": "Asie",
+    "chine": "Asie",
+    "japon": "Asie",
+    "inde": "Asie",
+    "corée": "Asie",
+    "afrique": "Afrique",
+    "maghreb": "Afrique",
+    "sahel": "Afrique",
+    "océanie": "Océanie",
+    "oceanie": "Océanie",
+    "australie": "Océanie",
+    "nouvelle-zélande": "Océanie",
+    "pacifique": "Océanie",
     "amérique": "Amériques",
     "amerique": "Amériques",
     "amériques": "Amériques",
@@ -94,7 +100,6 @@ REGION_ALIASES = {
     "bresil": "Amériques",
     "amérique latine": "Amériques",
     "moyen-orient": "Monde",
-    "afrique": "Monde",
     "international": "Monde",
     "monde": "Monde",
     "global": "Monde",
@@ -120,7 +125,7 @@ def normalize_region(region: str | None) -> str:
         return raw
     lower = raw.lower()
     for needle, canonical in REGION_ALIASES.items():
-        if needle in lower:
+        if re.search(rf"\b{re.escape(needle)}\b", lower):
             return canonical
     return "Monde"
 

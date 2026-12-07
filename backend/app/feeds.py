@@ -12,7 +12,8 @@ import httpx
 
 logger = logging.getLogger("newsperso.feeds")
 
-ITEMS_PER_FEED = 8
+ITEMS_PER_FEED = 6
+EXCERPT_MAX_CHARS = 240
 FETCH_TIMEOUT = 15.0
 USER_AGENT = "newsperso/1.0 (self-hosted personal newsletter)"
 
@@ -29,7 +30,8 @@ class FeedItem:
     def as_prompt_line(self) -> str:
         parts = [f"- source: {self.source}", f"titre: {self.title}"]
         if self.summary:
-            parts.append(f"extrait: {self.summary}")
+            excerpt = self.summary[:EXCERPT_MAX_CHARS]
+            parts.append(f"extrait: {excerpt}")
         if self.published:
             parts.append(f"date: {self.published}")
         if self.url:

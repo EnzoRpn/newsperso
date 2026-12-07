@@ -21,12 +21,18 @@ DEFAULT_FEEDS = (
     ("https://www.cbc.ca/webfeed/rss/rss-world", "CBC News"),
     ("https://asia.nikkei.com/rss/feed/nar", "Nikkei Asia"),
     ("https://www.batimes.com.ar/feed", "Buenos Aires Times"),
+    ("https://www.rfi.fr/afrique/rss", "RFI Afrique"),
+    ("https://feeds.bbci.co.uk/news/world/africa/rss.xml", "BBC News"),
+    ("https://www.theguardian.com/australia-news/rss", "The Guardian"),
+    ("https://www.abc.net.au/news/feed/51120/rss.xml", "ABC News"),
 )
 
 REGIONS = (
     "France",
     "Europe",
-    "Asie & Océanie",
+    "Afrique",
+    "Asie",
+    "Océanie",
     "Amériques",
     "Monde",
 )

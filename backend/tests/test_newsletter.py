@@ -72,7 +72,7 @@ def test_load_config_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert config.ollama_model == "mistral"
     assert config.hour == 7
     assert config.max_items == 10
-    assert len(config.feeds) == 14
+    assert len(config.feeds) == 18
 
 
 def test_load_config_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -272,7 +272,10 @@ def test_normalize_region() -> None:
     from app.newsletter import normalize_region
 
     assert normalize_region("France") == "France"
-    assert normalize_region("asie") == "Asie & Océanie"
+    assert normalize_region("asie") == "Asie"
+    assert normalize_region("afrique") == "Afrique"
+    assert normalize_region("Australie") == "Océanie"
+    assert normalize_region("Nouvelle-Zélande") == "Océanie"
     assert normalize_region("États-Unis") == "Amériques"
     assert normalize_region("union européenne") == "Europe"
     assert normalize_region("moyen-orient") == "Monde"

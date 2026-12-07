@@ -16,7 +16,7 @@ logger = logging.getLogger("newsperso.llm")
 TIMEOUT = 300.0
 TEMPERATURE = 0.3
 REPEAT_PENALTY = 1.2
-NUM_CTX = 8192
+NUM_CTX = 12288
 ARTICLE_NUM_PREDICT = 1200
 
 TOPICS_HINT = " ; ".join(TOPICS)

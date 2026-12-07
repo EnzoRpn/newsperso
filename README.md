@@ -4,8 +4,8 @@
 
 Chaque matin (7 h Europe/Paris par défaut), newsperso :
 
-1. **collecte** les dépêches du jour via des flux RSS publics — Le Monde, Le Figaro, La Tribune, The Guardian, BBC News, Al Jazeera, CBC News, Nikkei Asia, Buenos Aires Times (personnalisables) ;
-2. **sélectionne et synthétise** les informations les plus importantes grâce à un LLM (Ollama en local, ou l'API Mistral si vous préférez) : déduplication, classement par thème (Économie, Géopolitique & diplomatie, Conflits & sécurité, Société, Science/tech/climat), résumés de 2-3 phrases, classement par zone géographique (France, Europe, Asie & Océanie, Amériques, Monde) ;
+1. **collecte** les dépêches du jour via des flux RSS publics — Le Monde, Le Figaro, La Tribune, The Guardian, BBC News, Al Jazeera, CBC News, Nikkei Asia, Buenos Aires Times, RFI Afrique, ABC News (personnalisables) ;
+2. **sélectionne et synthétise** les informations les plus importantes grâce à un LLM (Ollama en local, ou l'API Mistral si vous préférez) : déduplication, classement par thème (Économie, Géopolitique & diplomatie, Conflits & sécurité, Société, Science/tech/climat), résumés de 2-3 phrases, classement par zone géographique (France, Europe, Afrique, Asie, Océanie, Amériques, Monde) ;
 3. **ajoute un encadré pédagogique** « Pour comprendre » : un concept ou enjeu du jour expliqué simplement ;
 4. **publie l'édition** dans une interface web soignée, avec archives complètes, recherche visuelle par édition et export Markdown.
 
@@ -120,7 +120,7 @@ WantedBy=multi-user.target
 ## Utilisation
 
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
-- **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Asie & Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
+- **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Article détaillé** : cliquez sur le titre d'une information pour faire rédiger
   (localement) un article approfondi à partir de la dépêche source ; il est mis en
   cache et réaffiché instantanément ensuite.
