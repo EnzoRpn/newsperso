@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -21,6 +22,8 @@ from .database import (
     init_db,
     latest_edition_date,
     list_editions,
+    recent_errors,
+    record_error,
     search_editions,
     today_key,
 )
@@ -58,6 +61,10 @@ async def _run_generation() -> dict:
         except (RuntimeError, httpx.HTTPError) as error:
             status["last_error"] = str(error)
             logger.error("échec de génération : %s", error)
+            try:
+                record_error(config.db_path, str(error), config.timezone)
+            except sqlite3.Error:
+                pass
             raise HTTPException(status_code=502, detail=str(error)) from error
         finally:
             status["generating"] = False
@@ -206,6 +213,11 @@ async def api_status() -> dict:
 @app.get("/api/search")
 async def api_search(q: str) -> list[dict]:
     return search_editions(config.db_path, q)
+
+
+@app.get("/api/errors")
+async def api_errors() -> list[dict]:
+    return recent_errors(config.db_path)
 
 
 @app.get("/api/editions")

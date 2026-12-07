@@ -161,3 +161,21 @@ def test_search_editions_edge_cases(tmp_path) -> None:
     assert search_editions(db, "   ") == []
     assert search_editions(db, "\"' OR 1=1 --") == []
     assert search_editions(db, "tensions") or search_editions(db, "taux")
+
+
+def test_record_and_list_errors(tmp_path) -> None:
+    from app.database import recent_errors, record_error
+
+    db = tmp_path / "test.db"
+    init_db(db)
+
+    assert recent_errors(db) == []
+
+    for index in range(7):
+        record_error(db, f"erreur {index}")
+    errors = recent_errors(db)
+
+    assert len(errors) == 5
+    assert errors[0]["message"] == "erreur 6"
+    assert errors[-1]["message"] == "erreur 2"
+    assert errors[0]["created_at"]

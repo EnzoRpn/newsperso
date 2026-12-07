@@ -388,3 +388,46 @@ html, body {
   padding: 0.5rem 0.2rem;
   margin: 0;
 }
+
+/* Journal des erreurs */
+
+.errors-panel {
+  margin-top: 1.4rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.errors-panel h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--danger);
+}
+.errors-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.errors-panel li {
+  padding: 0.55rem 0.7rem;
+  background: rgba(232, 104, 75, 0.07);
+  border: 1px solid rgba(232, 104, 75, 0.25);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.errors-panel .error-date {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--danger);
+  margin-bottom: 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.errors-panel .error-message {
+  display: block;
+  word-break: break-word;
+}

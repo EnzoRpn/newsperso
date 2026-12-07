@@ -46,6 +46,16 @@ CREATE VIRTUAL TABLE IF NOT EXISTS editions_fts USING fts5(
 );
 """
 
+ERROR_SCHEMA = """
+CREATE TABLE IF NOT EXISTS error_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    message TEXT NOT NULL
+);
+"""
+
+ERROR_LOG_SIZE = 5
+
 
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -61,6 +71,7 @@ def init_db(db_path: Path) -> None:
     try:
         with connection:
             connection.executescript(SCHEMA)
+            connection.executescript(ERROR_SCHEMA)
             try:
                 connection.executescript(FTS_SCHEMA)
             except sqlite3.OperationalError:
@@ -292,5 +303,38 @@ def latest_edition_date(db_path: Path) -> str | None:
             "SELECT edition_date FROM editions ORDER BY edition_date DESC LIMIT 1"
         ).fetchone()
         return row["edition_date"] if row else None
+    finally:
+        connection.close()
+
+
+def record_error(
+    db_path: Path,
+    message: str,
+    timezone: str = "Europe/Paris",
+    keep: int = ERROR_LOG_SIZE,
+) -> None:
+    """Enregistre un rapport d'erreur ; seuls les plus récents sont conservés."""
+    created_at = datetime.now(ZoneInfo(timezone)).isoformat(timespec="seconds")
+    with _writer(db_path) as connection:
+        connection.execute(
+            "INSERT INTO error_log (created_at, message) VALUES (?, ?)",
+            (created_at, message),
+        )
+        connection.execute(
+            """DELETE FROM error_log WHERE id NOT IN
+               (SELECT id FROM error_log ORDER BY id DESC LIMIT ?)""",
+            (keep,),
+        )
+
+
+def recent_errors(db_path: Path, limit: int = ERROR_LOG_SIZE) -> list[dict]:
+    """Les derniers rapports d'erreur, du plus récent au plus ancien."""
+    connection = connect(db_path)
+    try:
+        rows = connection.execute(
+            "SELECT id, created_at, message FROM error_log ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
     finally:
         connection.close()

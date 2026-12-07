@@ -124,7 +124,31 @@ async function refreshStatus() {
     clearInterval(pollTimer);
     pollTimer = null;
     await refreshEditions();
+    await refreshErrors();
   }
+}
+
+/* ---------- Journal des erreurs ---------- */
+
+async function refreshErrors() {
+  let errors = [];
+  try {
+    errors = await api("/api/errors");
+  } catch (e) {
+    return;
+  }
+  const panel = document.getElementById("errors-panel");
+  const list = document.getElementById("errors-list");
+  panel.classList.toggle("hidden", errors.length === 0);
+  list.innerHTML = errors
+    .map(
+      (entry) => `
+      <li>
+        <span class="error-date">${esc(entry.created_at.replace("T", " "))}</span>
+        <span class="error-message">${esc(entry.message)}</span>
+      </li>`
+    )
+    .join("");
 }
 
 /* ---------- Éditions ---------- */
@@ -309,4 +333,4 @@ async function generate() {
 }
 
 document.getElementById("btn-generate").addEventListener("click", generate);
-refreshStatus().then(refreshEditions);
+refreshStatus().then(refreshEditions).then(refreshErrors);

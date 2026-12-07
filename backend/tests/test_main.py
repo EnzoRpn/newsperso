@@ -1,5 +1,8 @@
-"""Tests du comportement au démarrage."""
+"""Tests du comportement au démarrage et des endpoints."""
 
+from unittest.mock import AsyncMock
+
+import pytest
 from app.config import Config
 from app.main import _maybe_generate_on_startup
 from fastapi import HTTPException
@@ -60,3 +63,22 @@ async def test_startup_generation_success_first_try(tmp_path, monkeypatch) -> No
     await _maybe_generate_on_startup()
 
     assert attempts["count"] == 1
+
+
+async def test_failed_generation_is_recorded(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import init_db, recent_errors
+
+    init_db(tmp_path / "newsperso.db")
+    monkeypatch.setattr("app.main.config", Config(data_dir=tmp_path))
+    monkeypatch.setattr(
+        "app.main.generate_edition",
+        AsyncMock(side_effect=RuntimeError("Ollama a explos")),
+    )
+
+    with pytest.raises(HTTPException):
+        await main_module._run_generation()
+
+    errors = recent_errors(tmp_path / "newsperso.db")
+    assert len(errors) == 1
+    assert "Ollama a explos" in errors[0]["message"]
