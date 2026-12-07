@@ -1,2 +1,182 @@
-# newsperso
-Test perso
+# newsperso 📰
+
+**Newsletter quotidienne d'actualité mondiale, 100 % locale, auto-hébergée sur votre PC Linux.**
+
+Chaque matin (7 h Europe/Paris par défaut), newsperso :
+
+1. **collecte** les dépêches du jour via des flux RSS publics — Le Monde, Le Figaro, La Tribune, The Guardian, BBC News, Al Jazeera, CBC News, Nikkei Asia, Buenos Aires Times, RFI Afrique, ABC News (personnalisables) ;
+2. **sélectionne et synthétise** les informations les plus importantes grâce à un LLM (Ollama en local, ou l'API Mistral si vous préférez) : déduplication, classement par thème (Économie, Géopolitique & diplomatie, Conflits & sécurité, Société, Science/tech/climat), résumés de 2-3 phrases, classement par zone géographique (France, Europe, Afrique, Asie, Océanie, Amériques, Monde) ;
+3. **ajoute un encadré pédagogique** « Pour comprendre » : un concept ou enjeu du jour expliqué simplement ;
+4. **publie l'édition** dans une interface web soignée, avec archives complètes, recherche visuelle par édition et export Markdown.
+
+Chaque information cite sa **source avec un lien vers l'article d'origine**.
+
+Aucune donnée ne sort de votre machine (mode Ollama) : ni vos lectures, ni vos archives.
+
+---
+
+## Installation rapide (Docker, recommandé)
+
+```bash
+git clone https://github.com/EnzoRpn/newsperso.git
+cd newsperso
+cp .env.example .env
+
+docker compose up -d --build   # démarre l'application + le modèle local Ollama
+
+# 2) Télécharger le modèle (une seule fois, ~4 Go)
+docker compose exec ollama ollama pull mistral
+```
+
+Ouvrez **http://localhost:8420** : la première édition est générée au démarrage, puis chaque matin à 7 h.
+
+> Votre RAM est le seul garde-fou : le modèle `mistral` en version quantisée Q4 consomme ~4-6 Go. Avec 8 Go de RAM réservables, c'est confortable. Pour une meilleure qualité rédactionnelle, `ollama pull mistral-small` (~14 Go) si vous avez la marge.
+
+### Avec Ollama déjà installé sur la machine hôte
+
+```bash
+# dans .env : OLLAMA_URL=http://localhost:11434
+docker compose up -d --build newsperso   # démarre l'appli sans le conteneur Ollama
+```
+
+### Avec l'API Mistral au lieu d'Ollama
+
+Dans `.env` :
+
+```
+LLM_PROVIDER=mistral
+MISTRAL_API_KEY=votre-clé
+```
+
+Puis `docker compose up -d --build newsperso` (pas besoin du conteneur Ollama).
+
+### Avec CasaOS
+
+**Apps → Install custom app → onglet GitHub** : renseignez l'URL de ce dépôt —
+le `docker-compose.yml` démarre l'appli et Ollama ensemble. Téléchargez ensuite
+le modèle : `docker exec -it newsperso-ollama ollama pull mistral`.
+
+*Alternative : onglet **Docker Compose** en collant `docker-compose.casaos.yml`.*
+
+> **Guide pas à pas complet** (installation d'Ollama incluse, dépannage,
+> systemd, sauvegarde) : voir [TUTORIEL.md](TUTORIEL.md).
+
+---
+
+## Installation bare-metal (sans Docker)
+
+```bash
+git clone https://github.com/EnzoRpn/newsperso.git
+cd newsperso
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+
+cp .env.example .env   # adaptez OLLAMA_URL=http://localhost:11434
+mkdir -p data
+
+uvicorn app.main:app --host 0.0.0.0 --port 8420   # depuis backend/
+```
+
+Service systemd exemple (`/etc/systemd/system/newsperso.service`) :
+
+```ini
+[Unit]
+Description=newsperso — newsletter mondiale quotidienne
+After=network-online.target
+
+[Service]
+User=votre-utilisateur
+WorkingDirectory=/opt/newsperso/backend
+EnvironmentFile=/opt/newsperso/.env
+Environment=DATA_DIR=/opt/newsperso/data
+ExecStart=/opt/newsperso/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8420
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+---
+
+## Configuration
+
+| Variable | Rôle | Défaut |
+| --- | --- | --- |
+| `LLM_PROVIDER` | `ollama` (local) ou `mistral` (API) | `ollama` |
+| `OLLAMA_URL` | URL du serveur Ollama | `http://ollama:11434` |
+| `OLLAMA_MODEL` | Modèle Ollama | `mistral` |
+| `MISTRAL_API_KEY` | Clé API Mistral (si `LLM_PROVIDER=mistral`) | — |
+| `MISTRAL_MODEL` | Modèle API Mistral | `mistral-medium-latest` |
+| `NEWSLETTER_HOUR` / `NEWSLETTER_MINUTE` | Heure de parution | `7` / `0` |
+| `NEWSLETTER_TIMEZONE` | Fuseau horaire | `Europe/Paris` |
+| `MAX_ITEMS` | Nombre max d'informations par édition (3-20) | `10` |
+| `DEDUPE_DAYS` | Anti-doublons : fenêtre (jours) des éditions déjà parues à exclure (0 = désactivé) | `2` |
+| `NEWS_TOPICS` | Thèmes couverts, séparés par des virgules | Économie, Géopolitique & diplomatie, Conflits & sécurité, Politique, Société, Science, tech & climat, Culture & médias, Santé, Sport |
+| `GENERATE_ON_STARTUP` | Générer au démarrage si l'édition du jour manque | `true` |
+| `NEWS_FEEDS` | Flux personnalisés : `URL\|Média,URL\|Média` | Le Monde, Le Figaro, La Tribune, The Guardian, BBC News |
+| `DATA_DIR` | Répertoire de données (base SQLite) | `/data` |
+
+## Utilisation
+
+- **Ruban continu (tape)** : bandeau défilant en haut de page avec les derniers titres
+  de toutes les rédactions suivies + MarketWatch, rafraîchi automatiquement toutes les
+  20 minutes — **sans passer par le LLM**, donc toujours alimenté. Pause au survol,
+  titres cliquables vers la source.
+- **Marchés en direct** : panneau auto-actualisé chaque minute (changes BCE, indices,
+  matières premières) avec mini-graphiques d'historique — indépendant des éditions.
+- **Fil marchés & monde** : liste des derniers titres, source et ancienneté, sans synthèse.
+  Des **onglets de catégorie** (Éco / Marchés / Géopolitique / Monde) filtrent le fil côté
+  client ; chaque titre est classé automatiquement par mots-clés (FR + EN) à l'arrivée.
+- **Échéances économiques** : calendrier de la semaine (décisions de banques centrales,
+  inflation, emploi…) issu d'une source publique gratuite (ForexFactory), heures
+  converties en heure de Paris, pastilles d'impact (rouge = fort, orange = moyen,
+  gris = faible), consensus (prévision/valeur précédente) au survol. Actualisé avec le
+  fil toutes les 20 minutes ; un échec du calendrier n'affecte jamais le reste.
+- **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
+- **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
+- **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).
+- **Marchés & indicateurs** : panneau de données publiques relevées à la génération —
+  changes EUR (Banque centrale européenne via Frankfurter), indices (CAC 40, S&P 500,
+  Nasdaq 100, Dow Jones, Nikkei 225) et matières premières (or, WTI, Brent) via Stooq
+  avec repli automatique sur Yahoo Finance ; chaque carte affiche la variation du jour.
+  Aucune clé API, aucun service payant ; une source en échec est simplement ignorée.
+- **Article détaillé** : cliquez sur le titre d'une information pour faire rédiger
+  (localement) un article approfondi structuré (Les faits / Le contexte / Les enjeux /
+  Ce qu'il faut surveiller) à partir de la dépêche source ; il est mis en cache et
+  réaffiché instantanément ensuite.
+- **Thèmes** : personnalisez les champs couverts avec `NEWS_TOPICS` (ex.
+  `Économie,Géopolitique & diplomatie,Sport,Culture & médias`).
+- **Générer maintenant** : relance une édition immédiate (remplace celle du jour).
+- **Exporter** : chaque édition est téléchargeable en Markdown.
+- **Sauvegarde** : tout l'état tient dans `data/newsperso.db` — copiez ce fichier, c'est tout.
+
+## Développement
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt pytest pytest-asyncio
+pytest          # depuis la racine du dépôt
+```
+
+Structure :
+
+```
+backend/
+  app/
+    config.py      # configuration (env + .env)
+    feeds.py       # collecte RSS
+    llm.py         # synthèse LLM (Ollama / Mistral)
+    newsletter.py  # orchestration + rendu Markdown
+    database.py    # stockage SQLite
+    main.py        # API FastAPI + planificateur
+    static/        # interface web (HTML/CSS/JS)
+  tests/
+```
+
+## Roadmap idéale
+
+- Recherche plein texte dans les archives
+- Thème clair / personnalisation des couleurs
+- Podcast audio de l'édition (TTS local)
+- Envoi par e-mail en option (SMTP local)

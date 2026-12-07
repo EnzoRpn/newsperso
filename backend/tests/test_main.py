@@ -1,0 +1,232 @@
+"""Tests du comportement au démarrage et des endpoints."""
+
+from unittest.mock import AsyncMock
+
+import pytest
+from app.config import Config
+from app.main import _maybe_generate_on_startup
+from fastapi import HTTPException
+
+
+async def test_startup_generation_retries_then_abandons(tmp_path, monkeypatch) -> None:
+    from app.database import init_db
+
+    init_db(tmp_path / "newsperso.db")
+    attempts = {"count": 0}
+
+    async def failing_generation() -> dict:
+        attempts["count"] += 1
+        raise HTTPException(status_code=502, detail="LLM injoignable")
+
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, generate_on_startup=True)
+    )
+    monkeypatch.setattr("app.main._run_generation", failing_generation)
+    monkeypatch.setattr("app.main.asyncio.sleep", fake_sleep)
+
+    await _maybe_generate_on_startup()
+
+    assert attempts["count"] == 3
+    assert sleeps == [30.0, 30.0]
+
+
+async def test_startup_generation_skipped_when_disabled(tmp_path, monkeypatch) -> None:
+    async def unexpected() -> dict:
+        raise AssertionError("ne doit pas être appelé")
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, generate_on_startup=False)
+    )
+    monkeypatch.setattr("app.main._run_generation", unexpected)
+
+    await _maybe_generate_on_startup()
+
+
+async def test_startup_generation_success_first_try(tmp_path, monkeypatch) -> None:
+    attempts = {"count": 0}
+
+    async def succeeding_generation() -> dict:
+        attempts["count"] += 1
+        return {"id": 1}
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, generate_on_startup=True)
+    )
+    monkeypatch.setattr("app.main._run_generation", succeeding_generation)
+    monkeypatch.setattr("app.main.latest_edition_date", lambda _path: None)
+
+    await _maybe_generate_on_startup()
+
+    assert attempts["count"] == 1
+
+
+async def test_failed_generation_is_recorded(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import init_db, recent_errors
+
+    init_db(tmp_path / "newsperso.db")
+    monkeypatch.setattr("app.main.config", Config(data_dir=tmp_path))
+    monkeypatch.setattr(
+        "app.main.generate_edition",
+        AsyncMock(side_effect=RuntimeError("Ollama a explos")),
+    )
+
+    with pytest.raises(HTTPException):
+        await main_module._run_generation()
+
+    errors = recent_errors(tmp_path / "newsperso.db")
+    assert len(errors) == 1
+    assert "Ollama a explos" in errors[0]["message"]
+
+
+async def test_item_article_endpoint(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import get_edition, init_db, save_edition
+    from app.llm import Digest, DigestItem
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    digest = Digest(
+        headline="Test.",
+        essential=["Un."],
+        items=[
+            DigestItem(
+                topic="Économie",
+                title="BCE : tensions",
+                summary="Résumé.",
+                source_name="Le Monde",
+                source_url="https://example.com/bce",
+            )
+        ],
+        explain_title="Qu'est-ce qu'un taux ?",
+        explain_body="Explication.",
+    )
+    edition_id = save_edition(db, digest, "# M", "ollama", "mistral")
+    item_id = get_edition(db, edition_id)["items"][0]["id"]
+
+    calls = {"count": 0}
+
+    async def fake_develop_article(*args, **kwargs):
+        calls["count"] += 1
+        return "Article détaillé."
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+    monkeypatch.setattr("app.main.develop_article", fake_develop_article)
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        first = client.post(f"/api/items/{item_id}/article")
+        assert first.status_code == 200
+        assert first.json()["article"] == "Article détaillé."
+        second = client.post(f"/api/items/{item_id}/article")
+        assert second.status_code == 200
+        assert second.json()["article"] == "Article détaillé."
+    assert calls["count"] == 1
+
+    missing = client.post("/api/items/9999/article")
+    assert missing.status_code == 404
+
+
+async def test_tape_and_indicators_endpoints(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import init_db, save_tape
+    from app.feeds import FeedItem
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    save_tape(
+        db,
+        [
+            FeedItem(
+                source="MarketWatch",
+                title="Fed : décision attendue",
+                url="https://mw.example/1",
+                category="Éco",
+            )
+        ],
+    )
+
+    async def fake_indicators(client):
+        return [
+            {
+                "symbol": "USD",
+                "label": "Dollar US (EUR/USD)",
+                "kind": "change",
+                "value": 1.0801,
+                "change_pct": -0.24,
+                "source": "BCE",
+                "history": [1.09, 1.085, 1.0801],
+            }
+        ]
+
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+    monkeypatch.setattr("app.main.fetch_indicators", fake_indicators)
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        tape = client.get("/api/tape").json()
+        assert len(tape) == 1
+        assert tape[0]["source"] == "MarketWatch"
+        assert tape[0]["title"] == "Fed : décision attendue"
+
+        indicators = client.get("/api/indicators").json()
+        assert indicators[0]["symbol"] == "USD"
+        assert indicators[0]["history"] == [1.09, 1.085, 1.0801]
+
+        tape_row = client.get("/api/tape").json()[0]
+        assert tape_row["category"] == "Éco"
+
+
+def test_calendar_endpoint_filters_upcoming(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import init_db, save_calendar
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    save_calendar(
+        db,
+        [
+            {
+                "title": "Federal Funds Rate",
+                "country": "USD",
+                "datetime_iso": "2030-01-15T19:00:00+01:00",
+                "time_label": "7:00pm",
+                "impact": "High",
+                "forecast": "4.25%",
+                "previous": "4.00%",
+                "url": "https://example.com/ffr",
+            },
+            {
+                "title": "CPI allemand",
+                "country": "EUR",
+                "datetime_iso": "2020-01-10T09:00:00+01:00",
+                "time_label": "",
+                "impact": "Medium",
+                "forecast": "",
+                "previous": "2.1%",
+                "url": "",
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        events = client.get("/api/calendar").json()
+    assert [event["title"] for event in events] == ["Federal Funds Rate"]
+    assert events[0]["country"] == "USD"
+    assert events[0]["datetime_iso"] == "2030-01-15T19:00:00+01:00"

@@ -1,0 +1,38 @@
+services:
+  newsperso:
+    build: .
+    container_name: newsperso
+    ports:
+      - "8420:8420"
+    volumes:
+      - ./data:/data
+    environment:
+      # Fournisseur LLM : "ollama" (local, par défaut) ou "mistral" (clé API)
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mistral}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-medium-latest}
+      NEWSLETTER_HOUR: ${NEWSLETTER_HOUR:-7}
+      NEWSLETTER_MINUTE: ${NEWSLETTER_MINUTE:-0}
+      NEWSLETTER_TIMEZONE: ${NEWSLETTER_TIMEZONE:-Europe/Paris}
+      MAX_ITEMS: ${MAX_ITEMS:-10}
+      DEDUPE_DAYS: ${DEDUPE_DAYS:-2}
+      NEWS_FEEDS: ${NEWS_FEEDS:-}
+      GENERATE_ON_STARTUP: ${GENERATE_ON_STARTUP:-true}
+      DATA_DIR: /data
+    restart: unless-stopped
+
+  # Modèle local, démarré avec l'application ; téléchargez le modèle une fois :
+  # `docker compose exec ollama ollama pull mistral`
+  # (si Ollama tourne déjà sur la machine hôte : `docker compose up -d newsperso`
+  # et OLLAMA_URL=http://localhost:11434 dans .env)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: newsperso-ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  ollama_models:

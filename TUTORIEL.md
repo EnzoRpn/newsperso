@@ -1,0 +1,218 @@
+# Tutoriel pas à pas — installer newsperso sur votre PC Linux
+
+Objectif : en ~20 minutes, avoir une newsletter mondiale quotidienne à 7 h,
+générée localement, accessible sur `http://localhost:8420`.
+
+Trois chemins possibles, choisissez **un** :
+
+| Chemin | Pour qui | Effort |
+| --- | --- | --- |
+| **A. Docker Compose** | le plus simple, tout est isolé | ⭐ |
+| **B. CasaOS** | vous gérez déjà vos apps avec CasaOS | ⭐ |
+| **C. Bare-metal** (venv + systemd) | pas de Docker, contrôle total | ⭐⭐ |
+
+Dans tous les cas, l'**étape 1 installe Ollama** (le moteur du modèle local) :
+si vous passez par Docker ou CasaOS, Ollama tournera dans un conteneur —
+rien à installer sur le système. En bare-metal, on l'installe nativement.
+
+---
+
+## Étape 0 — Vérifier les prérequis
+
+```bash
+# ~8 Go de RAM disponibles (le modèle mistral quantisé Q4 en utilise 4-6)
+free -h
+
+# ~10 Go de disque libre (modèle + base de données)
+df -h ~
+```
+
+Vérifiez que le port 8420 est libre :
+
+```bash
+ss -tlnp | grep 8420   # aucune sortie = port libre
+```
+
+---
+
+## Chemin A — Docker Compose (recommandé)
+
+### A1. Installer Docker (si nécessaire)
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2
+sudo usermod -aG docker $USER
+newgrp docker        # ou déconnectez/reconnectez-vous
+docker run --rm hello-world   # doit afficher « Hello from Docker! »
+```
+
+### A2. Récupérer et lancer l'application
+
+```bash
+git clone https://github.com/EnzoRpn/newsperso.git
+cd newsperso
+cp .env.example .env
+docker compose up -d --build   # démarre l'application + Ollama
+```
+
+### A3. Télécharger le modèle (une seule fois, ~4 Go)
+
+```bash
+docker compose exec ollama ollama pull mistral
+```
+
+Vérification :
+
+```bash
+docker compose exec ollama ollama list   # « mistral:latest » doit apparaître
+```
+
+Passez à l'**étape 3**.
+
+---
+
+## Chemin B — CasaOS
+
+### B1. Ollama : rien à installer sur le PC
+
+Le compose de l'appli embarque Ollama dans un second conteneur.
+
+### B2. Installer newsperso
+
+Dans l'interface CasaOS : **Apps** → **Install custom app** (le « + ») →
+unglet **GitHub** → renseignez `https://github.com/EnzoRpn/newsperso`
+(branche `main`) → nommez l'app `newsperso` → installez.
+
+CasaOS clone le dépôt, construit l'image puis démarre les deux conteneurs
+(`newsperso` et `newsperso-ollama`) — le `docker-compose.yml` racine les
+lance ensemble.
+
+*Alternative sans GitHub : onglet **Docker Compose** et collez le contenu de
+`docker-compose.casaos.yml`.*
+
+### B3. Télécharger le modèle (une seule fois)
+
+Depuis un terminal du PC :
+
+```bash
+docker exec -it newsperso-ollama ollama pull mistral
+```
+
+Passez à l'**étape 3**.
+
+> **Astuce CasaOS** : si vous préférez gérer Ollama comme une appli séparée,
+> installez « Ollama » depuis l'app store CasaOS, puis remplacez dans le
+> compose la variable `OLLAMA_URL` par `http://<IP-du-PC>:11434` et
+> supprimez le service `ollama` du fichier.
+
+---
+
+## Chemin C — Bare-metal (sans Docker)
+
+### C1. Installer Ollama nativement
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+Le script installe le service systemd et le démarre. Vérifications :
+
+```bash
+systemctl status ollama      # « active (running) »
+ollama pull mistral          # ~4 Go, une seule fois
+ollama list                  # « mistral:latest » doit apparaître
+```
+
+### C2. Installer l'application
+
+```bash
+git clone https://github.com/EnzoRpn/newsperso.git
+cd newsperso
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+cp .env.example .env
+# Dans .env : OLLAMA_URL=http://localhost:11434
+mkdir -p data
+```
+
+### C3. Lancer
+
+```bash
+cd backend
+DATA_DIR=../data ../.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8420
+```
+
+### C4. Démarrage automatique (systemd)
+
+Créez `/etc/systemd/system/newsperso.service` (adaptez les chemins et
+votre utilisateur) :
+
+```ini
+[Unit]
+Description=newsperso — newsletter mondiale quotidienne
+After=network-online.target ollama.service
+
+[Service]
+User=votre-utilisateur
+WorkingDirectory=/opt/newsperso/backend
+EnvironmentFile=/opt/newsperso/.env
+Environment=DATA_DIR=/opt/newsperso/data
+ExecStart=/opt/newsperso/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8420
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now newsperso
+systemctl status newsperso
+```
+
+---
+
+## Étape 3 — Vérifier que tout fonctionne
+
+1. Ouvrez **http://localhost:8420** (depuis le PC) ou
+   **http://IP-du-PC:8420** (depuis un autre appareil du réseau).
+2. La **pastille de statut** en haut à gauche doit passer au vert :
+   « Prochaine édition : … ». Si elle est rouge avec « LLM indisponible » :
+   - « Ollama injoignable » → Ollama n'est pas démarré, ou `OLLAMA_URL`
+     est faux (conteneur : `http://ollama:11434` ; natif :
+     `http://localhost:11434`) ;
+   - « modèle absent d'Ollama » → relancez `ollama pull mistral`.
+3. La première édition est générée automatiquement au démarrage
+   (1 à 3 minutes). Sinon, cliquez sur **Générer maintenant**.
+4. Testez la recherche dans la barre latérale (ex. « BCE »).
+
+---
+
+## Dépannage rapide
+
+| Symptôme | Cause probable | Solution |
+| --- | --- | --- |
+| Port 8420 occupé | autre service | changez `PORT` (bare-metal) ou le mappage `8420:8420` du compose |
+| « Ollama injoignable » | Ollama arrêté / mauvaise URL | `systemctl status ollama` ou vérifiez `OLLAMA_URL` |
+| « modèle absent » | modèle non téléchargé | `ollama pull mistral` |
+| Édition jamais générée | regardez les logs | `docker logs newsperso` ou `journalctl -u newsperso -f` |
+| Génération lente au 1er essai | modèle chargé en RAM à froid | normal (1-3 min), les suivantes sont rapides |
+| Erreur 500 à `/api/chat`, `signal: killed` dans `docker logs newsperso-ollama` | RAM insuffisante pour charger le modèle (OOM) | ajoutez du swap, ou passez à un modèle plus léger : `docker exec -it newsperso-ollama ollama pull qwen2.5:3b` puis `OLLAMA_MODEL=qwen2.5:3b` (fichier `.env` du dossier compose, ou variable dans CasaOS) et `docker compose up -d` |
+| « token repeat limit reached » | le modèle a bouclé sur un token | l'appli réessaie seule avec des options anti-boucle renforcées (température 0,6, repeat_penalty 1,5) ; si cela se répète à chaque génération, changez de modèle : `docker exec -it newsperso-ollama ollama pull llama3.2:3b` puis `OLLAMA_MODEL=llama3.2:3b` dans le `.env` du dossier compose et `docker compose up -d` — ou baissez `MAX_ITEMS` |
+| Flux RSS vides | réseau/proxy | l'appli réessaie à la prochaine génération |
+
+## Sauvegarde
+
+Tout l'état tient dans un seul fichier : `data/newsperso.db`
+(ou `/DATA/AppData/newsperso/.../data/` avec CasaOS). Copiez-le, c'est tout.
+
+## Désinstallation
+
+```bash
+docker compose down                # Docker (arrête l'appli et Ollama)
+# ou : suppression de l'app dans CasaOS
+# données : supprimez le dossier data/ et le volume ollama_models
+```
