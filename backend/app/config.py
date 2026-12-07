@@ -52,7 +52,7 @@ def _parse_feeds(raw: str) -> tuple[tuple[str, str], ...] | None:
 @dataclass
 class Config:
     host: str = "0.0.0.0"
-    port: int = 8080
+    port: int = 8420
     data_dir: Path = field(default_factory=lambda: Path("/data"))
     provider: str = "ollama"
     ollama_url: str = "http://localhost:11434"
@@ -82,7 +82,7 @@ def load_config() -> Config:
 
     return Config(
         host=os.environ.get("HOST", "0.0.0.0"),
-        port=int(os.environ.get("PORT", "8080")),
+        port=int(os.environ.get("PORT", "8420")),
         data_dir=Path(os.environ.get("DATA_DIR", "/data")),
         provider=provider,
         ollama_url=os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/"),

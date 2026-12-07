@@ -29,7 +29,7 @@ docker compose --profile ollama up -d --build
 docker compose exec ollama ollama pull mistral
 ```
 
-Ouvrez **http://localhost:8080** : la première édition est générée au démarrage, puis chaque matin à 7 h.
+Ouvrez **http://localhost:8420** : la première édition est générée au démarrage, puis chaque matin à 7 h.
 
 > Votre RAM est le seul garde-fou : le modèle `mistral` en version quantisée Q4 consomme ~4-6 Go. Avec 8 Go de RAM réservables, c'est confortable. Pour une meilleure qualité rédactionnelle, `ollama pull mistral-small` (~14 Go) si vous avez la marge.
 
@@ -65,7 +65,7 @@ pip install -r backend/requirements.txt
 cp .env.example .env   # adaptez OLLAMA_URL=http://localhost:11434
 mkdir -p data
 
-uvicorn app.main:app --host 0.0.0.0 --port 8080   # depuis backend/
+uvicorn app.main:app --host 0.0.0.0 --port 8420   # depuis backend/
 ```
 
 Service systemd exemple (`/etc/systemd/system/newsperso.service`) :
@@ -80,7 +80,7 @@ User=votre-utilisateur
 WorkingDirectory=/opt/newsperso/backend
 EnvironmentFile=/opt/newsperso/.env
 Environment=DATA_DIR=/opt/newsperso/data
-ExecStart=/opt/newsperso/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
+ExecStart=/opt/newsperso/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8420
 Restart=on-failure
 
 [Install]

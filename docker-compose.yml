@@ -3,7 +3,7 @@ services:
     build: .
     container_name: newsperso
     ports:
-      - "8080:8080"
+      - "8420:8420"
     volumes:
       - ./data:/data
     environment:
