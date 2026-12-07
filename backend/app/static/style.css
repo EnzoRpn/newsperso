@@ -489,6 +489,9 @@ html, body {
   gap: 0.45rem;
   margin: 1rem 0;
 }
+.topic-tabs {
+  margin-top: -0.4rem;
+}
 .region-tab {
   background: var(--bg-card);
   border: 1px solid var(--border);

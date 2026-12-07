@@ -33,7 +33,54 @@ VALID_DIGEST = {
             "summary": "La BCE a signalé des tensions sur les marchés.",
             "source_name": "Le Monde",
             "source_url": "https://example.com/bce",
-        }
+        },
+        {
+            "topic": "Géopolitique & diplomatie",
+            "title": "Sommet européen sur l'énergie",
+            "summary": "Les dirigeants européens se réunissent à Bruxelles.",
+            "source_name": "Le Figaro",
+            "source_url": "https://example.com/sommet",
+            "region": "Europe",
+        },
+        {
+            "topic": "Conflits & sécurité",
+            "title": "Cessez-le-feu prolongé au Proche-Orient",
+            "summary": "La trêve a été respectée pendant 48 heures.",
+            "source_name": "BBC News",
+            "source_url": "https://example.com/treve",
+        },
+        {
+            "topic": "Politique",
+            "title": "Remaniement annoncé à Paris",
+            "summary": "Le gouvernement français annonce des ajustements.",
+            "source_name": "Le Monde",
+            "source_url": "https://example.com/remaniement",
+            "region": "France",
+        },
+        {
+            "topic": "Science, tech & climat",
+            "title": "Nouveau record d'exportations de semi-conducteurs",
+            "summary": "Les ventes de puces asiatiques atteignent un sommet.",
+            "source_name": "Nikkei Asia",
+            "source_url": "https://example.com/puces",
+            "region": "Asie",
+        },
+        {
+            "topic": "Économie",
+            "title": "Resserrement monétaire en Amérique du Sud",
+            "summary": "La banque centrale relève ses taux pour contenir l'inflation.",
+            "source_name": "Buenos Aires Times",
+            "source_url": "https://example.com/taux",
+            "region": "Amériques",
+        },
+        {
+            "topic": "Société",
+            "title": "Canicule exceptionnelle en Australie",
+            "summary": "Les températures dépassent les records saisonniers.",
+            "source_name": "ABC News",
+            "source_url": "https://example.com/canicule",
+            "region": "Océanie",
+        },
     ],
     "explain_title": "Qu'est-ce qu'un taux directeur ?",
     "explain_body": "Un taux directeur est le taux auquel une banque centrale prête aux banques.",
@@ -286,3 +333,104 @@ def test_parse_digest_with_region() -> None:
 def test_parse_digest_without_region_defaults_to_monde() -> None:
     digest = parse_digest(json.dumps(VALID_DIGEST))
     assert digest.items[0].region == "Monde"
+
+
+def _short_digest(count: int) -> dict:
+    items = [
+        {
+            "topic": "Économie",
+            "title": f"Info numéro {index}",
+            "summary": "Résumé de l'information.",
+            "source_name": "Le Monde",
+            "source_url": f"https://example.com/info-{index}",
+        }
+        for index in range(1, count + 1)
+    ]
+    return VALID_DIGEST | {"items": items}
+
+
+async def test_summarize_nudges_when_selection_too_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"count": 0}
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        payloads.append(json.loads(request.content))
+        content = (
+            json.dumps(_short_digest(1))
+            if calls["count"] == 1
+            else json.dumps(VALID_DIGEST)
+        )
+        return httpx.Response(200, json={"message": {"content": content}})
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert calls["count"] == 2
+    assert "trop courte" in payloads[1]["messages"][1]["content"]
+    assert len(digest.items) == len(VALID_DIGEST["items"])
+
+
+async def test_summarize_keeps_longer_selection_after_nudge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(
+                200, json={"message": {"content": json.dumps(_short_digest(1))}}
+            )
+        return httpx.Response(
+            200, json={"message": {"content": json.dumps(_short_digest(2))}}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert len(digest.items) == 2
+
+
+async def test_summarize_keeps_first_digest_when_nudge_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(
+                200, json={"message": {"content": json.dumps(_short_digest(1))}}
+            )
+        return httpx.Response(500, json={"error": "erreur persistante"})
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert calls["count"] == 3
+    assert len(digest.items) == 1
+
+
+async def test_summarize_no_nudge_when_selection_long_enough(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        return httpx.Response(
+            200, json={"message": {"content": json.dumps(VALID_DIGEST)}}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert calls["count"] == 1
+    assert len(digest.items) == len(VALID_DIGEST["items"])

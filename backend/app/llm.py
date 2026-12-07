@@ -32,7 +32,7 @@ USER_PROMPT_TEMPLATE = """Voici les dépêches brutes du jour, issues de plusieu
 {depeches}{dedupe}
 
 Consignes :
-1. Sélectionne les {max_items} informations les plus importantes et distinctes des dernières 24 heures ; fusionne les doublons qui décrivent le même événement et garde la source la plus pertinente pour chacun.
+1. SÉlectionne jusqu'à {max_items} informations parmi les plus importantes et distinctes des dernières 24 heures ; vise AU MOINS 6 informations variées couvrant plusieurs zones géographiques différentes ; fusionne les doublons qui décrivent le même événement et garde la source la plus pertinente pour chacun.
 2. Classe chaque information dans un des thèmes : {topics}.
 3. Classe aussi chaque information dans une zone géographique : {regions} (utilise « Monde » pour un sujet global ou hors des zones listées).
 4. Pour chaque information : un titre factuel en français, un résumé de 2 à 3 phrases (qui, quoi, où, pourquoi c'est important), le nom et l'URL EXACTE de la source fournie ci-dessus, sans jamais inventer d'URL.
@@ -226,6 +226,42 @@ async def _complete(
     )
 
 
+async def _summarize_once(
+    client: httpx.AsyncClient, prompt: str, settings: dict
+) -> Digest:
+    """Un passage complet : appel LLM (retry si erreur) puis parsing (retry si JSON invalide)."""
+    try:
+        raw = await _complete(client, prompt, **settings)
+    except LLMError as error:
+        logger.warning("échec LLM (%s), nouvelle tentative", error)
+        raw = await _complete(client, prompt, **settings)
+    try:
+        return parse_digest(raw)
+    except (json.JSONDecodeError, ValidationError) as error:
+        logger.warning("sortie LLM invalide, nouvelle tentative : %s", error)
+        retry_prompt = (
+            prompt
+            + "\n\nIMPORTANT : ta réponse précédente n'était pas un JSON valide. "
+            "Réponds cette fois UNIQUEMENT avec l'objet JSON demandé, rien d'autre."
+        )
+        raw = await _complete(client, retry_prompt, **settings)
+        try:
+            return parse_digest(raw)
+        except (json.JSONDecodeError, ValidationError) as error:
+            raise LLMError(
+                f"sortie LLM invalide après nouvelle tentative : {error}"
+            ) from error
+
+
+MIN_ITEMS_TARGET = 6
+
+NUDGE_NOTE = (
+    "\n\nIMPORTANT : ta sélection est trop courte. Produis AU MOINS "
+    f"{MIN_ITEMS_TARGET} informations variées, issues de zones géographiques "
+    "différentes, en respectant le format JSON demandé."
+)
+
+
 async def summarize(
     prompt_lines: list[str],
     max_items: int,
@@ -246,28 +282,22 @@ async def summarize(
     }
     prompt = build_prompt(prompt_lines, max_items, recent_headlines, topics)
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-        try:
-            raw = await _complete(client, prompt, **settings)
-        except LLMError as error:
-            logger.warning("échec LLM (%s), nouvelle tentative", error)
-            raw = await _complete(client, prompt, **settings)
-    try:
-        return parse_digest(raw)
-    except (json.JSONDecodeError, ValidationError) as error:
-        logger.warning("sortie LLM invalide, nouvelle tentative : %s", error)
-        retry_prompt = (
-            prompt
-            + "\n\nIMPORTANT : ta réponse précédente n'était pas un JSON valide. "
-            "Réponds cette fois UNIQUEMENT avec l'objet JSON demandé, rien d'autre."
-        )
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            raw = await _complete(client, retry_prompt, **settings)
-        try:
-            return parse_digest(raw)
-        except (json.JSONDecodeError, ValidationError) as error:
-            raise LLMError(
-                f"sortie LLM invalide après nouvelle tentative : {error}"
-            ) from error
+        digest = await _summarize_once(client, prompt, settings)
+        if len(digest.items) < min(4, max_items):
+            logger.warning(
+                "sélection trop courte (%d information(s)), relance avec consigne renforcée",
+                len(digest.items),
+            )
+            try:
+                nudged = await _summarize_once(client, prompt + NUDGE_NOTE, settings)
+            except LLMError as error:
+                logger.warning(
+                    "relance impossible (%s), première sélection conservée", error
+                )
+                return digest
+            if len(nudged.items) > len(digest.items):
+                digest = nudged
+    return digest
 
 
 ARTICLE_SYSTEM_PROMPT = (

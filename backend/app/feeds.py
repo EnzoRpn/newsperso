@@ -12,7 +12,7 @@ import httpx
 
 logger = logging.getLogger("newsperso.feeds")
 
-ITEMS_PER_FEED = 6
+ITEMS_PER_FEED = 4
 EXCERPT_MAX_CHARS = 240
 FETCH_TIMEOUT = 15.0
 USER_AGENT = "newsperso/1.0 (self-hosted personal newsletter)"

@@ -196,6 +196,7 @@ async function refreshEditions() {
 async function selectEdition(id) {
   currentEditionId = id;
   regionFilter = "Toutes";
+  topicFilter = "Tous";
   document.querySelectorAll(".edition-entry").forEach((el) => el.classList.remove("active"));
   const active = [...document.querySelectorAll(".edition-entry")].find(
     (_, index) => editions[index] && editions[index].id === id
@@ -216,6 +217,7 @@ const REGION_ORDER = [
   "Monde",
 ];
 let regionFilter = "Toutes";
+let topicFilter = "Tous";
 let lastEdition = null;
 
 function regionCounts(items) {
@@ -265,10 +267,15 @@ function renderEdition(edition) {
   lastEdition = edition;
 
   const regions = regionCounts(edition.items);
-  const visibleItems =
-    regionFilter === "Toutes"
-      ? edition.items
-      : edition.items.filter((item) => (item.region || "Monde") === regionFilter);
+  const topics = topicCounts(edition.items);
+  const visibleItems = edition.items.filter((item) => {
+    const region = item.region || "Monde";
+    const topic = normalizeTopic(item.topic);
+    return (
+      (regionFilter === "Toutes" || region === regionFilter) &&
+      (topicFilter === "Tous" || topic === topicFilter)
+    );
+  });
 
   const byTopic = new Map();
   for (const item of visibleItems) {
@@ -311,7 +318,7 @@ function renderEdition(edition) {
       </section>`;
   }
 
-  const tabs = [`<button class="region-tab${regionFilter === "Toutes" ? " active" : ""}" data-region="Toutes">Toutes <span class="tab-count">${edition.items.length}</span></button>`]
+  const regionTabs = [`<button class="region-tab${regionFilter === "Toutes" ? " active" : ""}" data-region="Toutes">Toutes <span class="tab-count">${edition.items.length}</span></button>`]
     .concat(
       regions.map(
         (entry) =>
@@ -320,9 +327,19 @@ function renderEdition(edition) {
     )
     .join("");
 
+  const topicTabs = [`<button class="region-tab topic-tab${topicFilter === "Tous" ? " active" : ""}" data-topic="Tous">Tous <span class="tab-count">${edition.items.length}</span></button>`]
+    .concat(
+      topics.map(
+        (entry) =>
+          `<button class="region-tab topic-tab${topicFilter === entry.topic ? " active" : ""}" data-topic="${esc(entry.topic)}">${esc(entry.topic)} <span class="tab-count">${entry.count}</span></button>`
+      )
+    )
+    .join("");
+
+  const filtered = regionFilter !== "Toutes" || topicFilter !== "Tous";
   const emptyFilter =
-    regionFilter !== "Toutes" && visibleItems.length === 0
-      ? '<p class="search-empty">Aucune information dans cette zone pour cette édition.</p>'
+    filtered && visibleItems.length === 0
+      ? '<p class="search-empty">Aucune information pour cette combinaison de filtres dans cette édition.</p>'
       : "";
 
   container.innerHTML = `
@@ -331,14 +348,15 @@ function renderEdition(edition) {
       <h1 class="edition-headline">${esc(edition.headline)}</h1>
       <p class="expand-hint">Cliquez sur un titre pour afficher l’article détaillé.</p>
     </header>
-    <nav class="region-tabs" aria-label="Filtrer par zone">${tabs}</nav>
+    <nav class="region-tabs" aria-label="Filtrer par zone">${regionTabs}</nav>
+    <nav class="region-tabs topic-tabs" aria-label="Filtrer par thème">${topicTabs}</nav>
     <div class="stats-panel">
       <div class="stats-group">
-        <h4>Par zone</h4>
+        <h4>Répartition par zone</h4>
         ${barsHtml(regionCounts(edition.items), topicColor)}
       </div>
       <div class="stats-group">
-        <h4>Par thème</h4>
+        <h4>Répartition par thème</h4>
         ${barsHtml(topicCounts(edition.items), topicColor)}
       </div>
     </div>
@@ -363,9 +381,15 @@ function renderEdition(edition) {
   container.querySelectorAll(".article-title").forEach((el) => {
     el.addEventListener("click", () => toggleArticle(Number(el.dataset.itemId), edition));
   });
-  container.querySelectorAll(".region-tab").forEach((el) => {
+  container.querySelectorAll(".region-tab:not(.topic-tab)").forEach((el) => {
     el.addEventListener("click", () => {
       regionFilter = el.dataset.region;
+      renderEdition(lastEdition);
+    });
+  });
+  container.querySelectorAll(".topic-tab").forEach((el) => {
+    el.addEventListener("click", () => {
+      topicFilter = el.dataset.topic;
       renderEdition(lastEdition);
     });
   });
