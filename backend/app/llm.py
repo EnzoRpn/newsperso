@@ -14,7 +14,10 @@ from .config import TOPICS
 logger = logging.getLogger("newsperso.llm")
 
 TIMEOUT = 300.0
-TEMPERATURE = 0.2
+TEMPERATURE = 0.3
+REPEAT_PENALTY = 1.2
+NUM_CTX = 8192
+ARTICLE_NUM_PREDICT = 1200
 
 TOPICS_HINT = " ; ".join(TOPICS)
 
@@ -132,7 +135,15 @@ async def _ollama_complete(
     prompt: str,
     json_mode: bool = True,
     system: str = SYSTEM_PROMPT,
+    num_predict: int | None = None,
 ) -> str:
+    options = {
+        "temperature": TEMPERATURE,
+        "repeat_penalty": REPEAT_PENALTY,
+        "num_ctx": NUM_CTX,
+    }
+    if num_predict is not None:
+        options["num_predict"] = num_predict
     payload = {
         "model": model,
         "messages": [
@@ -140,7 +151,7 @@ async def _ollama_complete(
             {"role": "user", "content": prompt},
         ],
         "stream": False,
-        "options": {"temperature": TEMPERATURE},
+        "options": options,
     }
     if json_mode:
         payload["format"] = "json"
@@ -186,6 +197,7 @@ async def _complete(
     prompt: str,
     json_mode: bool = True,
     system: str = SYSTEM_PROMPT,
+    num_predict: int | None = None,
     **kwargs: str,
 ) -> str:
     if kwargs["provider"] == "mistral":
@@ -206,6 +218,7 @@ async def _complete(
         prompt,
         json_mode=json_mode,
         system=system,
+        num_predict=num_predict,
     )
 
 
@@ -229,7 +242,11 @@ async def summarize(
     }
     prompt = build_prompt(prompt_lines, max_items, recent_headlines, topics)
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-        raw = await _complete(client, prompt, **settings)
+        try:
+            raw = await _complete(client, prompt, **settings)
+        except LLMError as error:
+            logger.warning("échec LLM (%s), nouvelle tentative", error)
+            raw = await _complete(client, prompt, **settings)
     try:
         return parse_digest(raw)
     except (json.JSONDecodeError, ValidationError) as error:
@@ -297,7 +314,23 @@ async def develop_article(
         "mistral_model": mistral_model,
     }
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-        article = await _complete(
-            client, prompt, json_mode=False, system=ARTICLE_SYSTEM_PROMPT, **settings
-        )
+        try:
+            article = await _complete(
+                client,
+                prompt,
+                json_mode=False,
+                system=ARTICLE_SYSTEM_PROMPT,
+                num_predict=ARTICLE_NUM_PREDICT,
+                **settings,
+            )
+        except LLMError as error:
+            logger.warning("échec de rédaction (%s), nouvelle tentative", error)
+            article = await _complete(
+                client,
+                prompt,
+                json_mode=False,
+                system=ARTICLE_SYSTEM_PROMPT,
+                num_predict=ARTICLE_NUM_PREDICT,
+                **settings,
+            )
     return article.strip()

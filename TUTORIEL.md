@@ -201,6 +201,7 @@ systemctl status newsperso
 | Édition jamais générée | regardez les logs | `docker logs newsperso` ou `journalctl -u newsperso -f` |
 | Génération lente au 1er essai | modèle chargé en RAM à froid | normal (1-3 min), les suivantes sont rapides |
 | Erreur 500 à `/api/chat`, `signal: killed` dans `docker logs newsperso-ollama` | RAM insuffisante pour charger le modèle (OOM) | ajoutez du swap, ou passez à un modèle plus léger : `docker exec -it newsperso-ollama ollama pull qwen2.5:3b` puis `OLLAMA_MODEL=qwen2.5:3b` (fichier `.env` du dossier compose, ou variable dans CasaOS) et `docker compose up -d` |
+| « token repeat limit reached » | le modèle a bouclé sur un token | l'appli réessaie seule une fois ; si cela se répète, relancez la génération, essayez un autre modèle ou baissez `MAX_ITEMS` |
 | Flux RSS vides | réseau/proxy | l'appli réessaie à la prochaine génération |
 
 ## Sauvegarde

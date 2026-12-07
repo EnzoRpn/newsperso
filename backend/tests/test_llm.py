@@ -229,3 +229,49 @@ async def test_develop_article_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
         provider="ollama",
     )
     assert article == "Paragraphe un.\n\nParagraphe deux."
+
+
+async def test_ollama_options_include_repeat_penalty_and_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200, json={"message": {"content": json.dumps(VALID_DIGEST)}}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    from app.llm import NUM_CTX, REPEAT_PENALTY, summarize
+
+    await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    options = captured["options"]
+    assert options["repeat_penalty"] == REPEAT_PENALTY
+    assert options["num_ctx"] == NUM_CTX
+
+
+async def test_summarize_retries_once_on_llm_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(
+                500,
+                json={"error": "prediction aborted, token repeat limit reached"},
+            )
+        return httpx.Response(
+            200, json={"message": {"content": json.dumps(VALID_DIGEST)}}
+        )
+
+    monkeypatch.setattr(
+        "app.llm.httpx.AsyncClient", _client_factory(httpx.MockTransport(handler))
+    )
+    digest = await summarize(["- source: X ; titre: Y"], 5, provider="ollama")
+    assert calls["count"] == 2
+    assert digest.headline.startswith("Journée dense")
