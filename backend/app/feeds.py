@@ -26,6 +26,7 @@ class FeedItem:
     summary: str = ""
     published: str = ""
     published_at: datetime | None = field(default=None, repr=False)
+    category: str = ""
 
     def as_prompt_line(self) -> str:
         parts = [f"- source: {self.source}", f"titre: {self.title}"]

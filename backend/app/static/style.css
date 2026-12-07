@@ -743,6 +743,92 @@ html, body {
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
 }
+.tape-tabs {
+  margin: 0.4rem 0 0.6rem;
+}
+.tape-entries .tape-cat {
+  flex-shrink: 0;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+}
+
+/* ---------- Calendrier économique ---------- */
+
+.calendar {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.4rem;
+}
+.calendar-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.calendar-entries li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  padding: 0.5rem 0.2rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+}
+.calendar-entries li:last-child { border-bottom: none; }
+.calendar-entries a {
+  color: var(--text);
+  text-decoration: none;
+}
+.calendar-entries a:hover { color: var(--link); }
+.calendar-entries .event-title { color: var(--text); }
+.calendar-entries .event-when {
+  flex-shrink: 0;
+  min-width: 150px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-entries .event-country {
+  flex-shrink: 0;
+  min-width: 42px;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+.impact {
+  flex-shrink: 0;
+  min-width: 64px;
+  text-align: center;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  border-radius: 999px;
+  padding: 0.08rem 0.5rem;
+  border: 1px solid var(--border);
+  color: var(--text-faint);
+}
+.impact-high {
+  border-color: rgba(232, 104, 75, 0.55);
+  color: var(--danger);
+  background: rgba(232, 104, 75, 0.12);
+}
+.impact-medium {
+  border-color: rgba(232, 176, 75, 0.5);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.impact-low { color: var(--text-faint); }
+.impact-holiday {
+  border-style: dashed;
+  color: var(--text-faint);
+}
 .sparkline {
   width: 100%;
   height: 26px;

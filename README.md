@@ -126,6 +126,13 @@ WantedBy=multi-user.target
 - **Marchés en direct** : panneau auto-actualisé chaque minute (changes BCE, indices,
   matières premières) avec mini-graphiques d'historique — indépendant des éditions.
 - **Fil marchés & monde** : liste des derniers titres, source et ancienneté, sans synthèse.
+  Des **onglets de catégorie** (Éco / Marchés / Géopolitique / Monde) filtrent le fil côté
+  client ; chaque titre est classé automatiquement par mots-clés (FR + EN) à l'arrivée.
+- **Échéances économiques** : calendrier de la semaine (décisions de banques centrales,
+  inflation, emploi…) issu d'une source publique gratuite (ForexFactory), heures
+  converties en heure de Paris, pastilles d'impact (rouge = fort, orange = moyen,
+  gris = faible), consensus (prévision/valeur précédente) au survol. Actualisé avec le
+  fil toutes les 20 minutes ; un échec du calendrier n'affecte jamais le reste.
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).

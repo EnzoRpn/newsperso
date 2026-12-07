@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import load_config
 from .database import (
+    get_calendar,
     get_edition,
     get_item,
     get_tape,
@@ -26,11 +27,13 @@ from .database import (
     list_editions,
     recent_errors,
     record_error,
+    save_calendar,
     save_tape,
     search_editions,
     today_key,
     update_item_article,
 )
+from .events import CALENDAR_TIMEOUT, fetch_calendar
 from .llm import develop_article
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
 from .newsletter import generate_edition
@@ -114,9 +117,20 @@ async def _maybe_generate_on_startup() -> None:
 
 
 async def _refresh_tape() -> int:
-    """Met à jour le ruban d'informations (aucun LLM impliqué)."""
+    """Met à jour le ruban d'informations et le calendrier économique."""
     items = await fetch_tape(list(config.feeds))
     total = save_tape(config.db_path, items)
+    try:
+        async with httpx.AsyncClient(
+            timeout=CALENDAR_TIMEOUT,
+            follow_redirects=True,
+            headers={"User-Agent": USER_AGENT},
+        ) as client:
+            events = await fetch_calendar(client)
+        save_calendar(config.db_path, events)
+        logger.info("calendrier actualisé : %s échéance(s)", len(events))
+    except (RuntimeError, httpx.HTTPError, ValueError) as error:
+        logger.warning("calendrier économique indisponible : %s", error)
     logger.info("ruban actualisé : %s titre(s) en base", total)
     return total
 
@@ -258,6 +272,13 @@ async def api_errors() -> list[dict]:
 async def api_tape(limit: int = 100) -> list[dict]:
     """Ruban d'informations en continu (flux RSS, sans synthèse LLM)."""
     return get_tape(config.db_path, limit=limit)
+
+
+@app.get("/api/calendar")
+async def api_calendar(limit: int = 40) -> list[dict]:
+    """Échéances économiques à venir (calendrier hebdomadaire public)."""
+    cutoff = datetime.now(UTC).isoformat(timespec="seconds")
+    return get_calendar(config.db_path, limit=limit, after=cutoff)
 
 
 @app.get("/api/indicators")

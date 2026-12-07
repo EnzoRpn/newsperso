@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import unicodedata
 from datetime import UTC, datetime
 
 import httpx
@@ -20,6 +22,158 @@ logger = logging.getLogger("newsperso.tape")
 TAPE_INTERVAL_MINUTES = 20
 TAPE_ITEMS_PER_FEED = 12
 TAPE_MAX_ROWS = 400
+TAPE_CATEGORIES = ("Éco", "Marchés", "Géopolitique", "Monde")
+
+# Mots-clés (sans accent, minuscules) par catégorie du fil ; testés avec des
+# frontières de mot pour éviter les faux positifs ("euro" dans "europe").
+_MARCHES_KEYWORDS = (
+    "bourse",
+    "bourses",
+    "cac 40",
+    "cac40",
+    "wall street",
+    "nasdaq",
+    "dow jones",
+    "s&p",
+    "nikkei",
+    "ftse",
+    "dax",
+    "actions",
+    "obligation",
+    "obligations",
+    "dividende",
+    "dividendes",
+    "rendement",
+    "petrole",
+    "brent",
+    "wti",
+    "or noir",
+    "gold",
+    "cuivre",
+    "gaz naturel",
+    "crypto",
+    "bitcoin",
+    "ethereum",
+    "ipo",
+    "opa",
+    "ope",
+    "fusion",
+    "merger",
+    "acquisition",
+    "benefice",
+    "benefices",
+    "earnings",
+    "stock",
+    "stocks",
+    "shares",
+    "bond",
+    "bonds",
+)
+_ECO_KEYWORDS = (
+    "economie",
+    "economique",
+    "economy",
+    "economic",
+    "pib",
+    "gdp",
+    "inflation",
+    "banque centrale",
+    "central bank",
+    "bce",
+    "fed",
+    "reserve federale",
+    "ecb",
+    "boj",
+    "chomage",
+    "emploi",
+    "unemployment",
+    "deficit",
+    "budget",
+    "dette",
+    "croissance",
+    "recession",
+    "taux",
+    "interest rate",
+    "interest rates",
+    "commerce",
+    "trade",
+    "douane",
+    "tarif",
+    "tariff",
+    "tariffs",
+    "taxe",
+    "impot",
+    "export",
+    "importation",
+    "pmi",
+    "cpi",
+    "ipc",
+    "salaire",
+    "pouvoir d'achat",
+    "treasury",
+    "opec",
+    "jobs",
+)
+_GEO_KEYWORDS = (
+    "guerre",
+    "war",
+    "warship",
+    "warships",
+    "conflit",
+    "conflits",
+    "militaire",
+    "military",
+    "armee",
+    "otan",
+    "nato",
+    "onu",
+    "sanction",
+    "sanctions",
+    "diplomatie",
+    "sommet",
+    "summit",
+    "missile",
+    "cessez-le-feu",
+    "cessez le feu",
+    "ceasefire",
+    "frappe",
+    "airstrike",
+    "airstrikes",
+    "bombardement",
+    "drone",
+    "espion",
+    "ambassade",
+    "embassy",
+    "annexion",
+    "referendum",
+    "coup d'etat",
+    "putsch",
+    "junta",
+    "otages",
+    "troops",
+    "negociations",
+    "traite",
+    "nuclear",
+)
+
+
+def _fold(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def categorize(title: str) -> str:
+    """Classe un titre du fil : Marchés, Éco, Géopolitique, sinon Monde."""
+    folded = _fold(title)
+    for keywords, category in (
+        (_MARCHES_KEYWORDS, "Marchés"),
+        (_ECO_KEYWORDS, "Éco"),
+        (_GEO_KEYWORDS, "Géopolitique"),
+    ):
+        for keyword in keywords:
+            if re.search(rf"\b{re.escape(keyword)}\b", folded):
+                return category
+    return "Monde"
 
 
 async def _fetch_one(
@@ -49,6 +203,8 @@ async def fetch_tape(
         )
     items: list[FeedItem] = []
     for result in results:
+        for item in result:
+            item.category = categorize(item.title)
         items.extend(result)
     epoch = datetime.min.replace(tzinfo=UTC)
     items.sort(key=lambda item: item.published_at or epoch, reverse=True)

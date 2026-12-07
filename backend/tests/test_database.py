@@ -308,3 +308,87 @@ def test_region_roundtrip(tmp_path) -> None:
     assert edition["items"][1]["region"] == "Monde"
     item = get_item(db, edition["items"][0]["id"])
     assert item["region"] == "France"
+
+
+def test_calendar_roundtrip_and_upcoming_filter(tmp_path) -> None:
+    from app.database import get_calendar, save_calendar
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    events = [
+        {
+            "title": "Federal Funds Rate",
+            "country": "USD",
+            "datetime_iso": "2030-01-15T19:00:00+01:00",
+            "time_label": "7:00pm",
+            "impact": "High",
+            "forecast": "4.25%",
+            "previous": "4.00%",
+            "url": "https://example.com/ffr",
+        },
+        {
+            "title": "CPI allemand",
+            "country": "EUR",
+            "datetime_iso": "2020-01-10T09:00:00+01:00",
+            "time_label": "11:00pm",
+            "impact": "Medium",
+            "forecast": "",
+            "previous": "2.1%",
+            "url": "",
+        },
+    ]
+    assert save_calendar(db, events) == 2
+    assert save_calendar(db, events) == 2  # remplacement, pas d'accumulation
+
+    upcoming = get_calendar(db, after="2026-01-01T00:00:00+00:00")
+    assert [event["title"] for event in upcoming] == ["Federal Funds Rate"]
+    assert upcoming[0]["impact"] == "High"
+    assert upcoming[0]["forecast"] == "4.25%"
+    assert get_calendar(db)[0]["title"] == "CPI allemand"  # tri chronologique
+    assert get_calendar(db, limit=1)[0]["title"] == "CPI allemand"
+
+    save_calendar(db, [{}, {"title": ""}])
+    assert get_calendar(db) == []
+
+
+def test_calendar_survives_migration_of_existing_db(tmp_path) -> None:
+    import sqlite3
+
+    from app.database import get_tape, save_tape
+    from app.feeds import FeedItem
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    connection = sqlite3.connect(db)
+    connection.execute("ALTER TABLE news_tape RENAME TO news_tape_old")
+    connection.execute(
+        """CREATE TABLE news_tape (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               source TEXT NOT NULL,
+               title TEXT NOT NULL,
+               url TEXT NOT NULL UNIQUE,
+               published_at TEXT NOT NULL DEFAULT ''
+           )"""
+    )
+    connection.execute(
+        "INSERT INTO news_tape (source, title, url) VALUES ('A', 'T', 'https://a.example/1')"
+    )
+    connection.execute("DROP TABLE news_tape_old")
+    connection.commit()
+    connection.close()
+
+    init_db(db)
+    save_tape(
+        db,
+        [
+            FeedItem(
+                source="A",
+                title="La BCE décide",
+                url="https://a.example/2",
+                category="Éco",
+            )
+        ],
+    )
+    rows = get_tape(db)
+    assert len(rows) == 2
+    assert all(row["category"] == "Éco" for row in rows if row["url"].endswith("/2"))

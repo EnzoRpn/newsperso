@@ -4,7 +4,7 @@ import httpx
 import pytest
 from app.database import get_tape, init_db, save_tape
 from app.feeds import FeedItem, parse_feed
-from app.tape import TAPE_ITEMS_PER_FEED, fetch_tape
+from app.tape import TAPE_ITEMS_PER_FEED, categorize, fetch_tape
 
 
 def _rss_with(entries: int) -> str:
@@ -39,6 +39,7 @@ async def test_fetch_tape_combines_and_skips_failing_feeds(
     assert len(items) == 6
     assert {item.source for item in items} == {"Source A", "MarketWatch"}
     assert items[0].title == "Titre 2"
+    assert all(item.category == "Monde" for item in items)
 
 
 def test_save_tape_dedupes_and_prunes(tmp_path) -> None:
@@ -92,4 +93,44 @@ def test_tape_rows_shape(tmp_path, limit: int) -> None:
     init_db(db)
     save_tape(db, [FeedItem(source="S", title="T", url="https://s.example/1")])
     row = get_tape(db, limit=limit)[0]
-    assert set(row) == {"source", "title", "url", "published_at"}
+    assert set(row) == {"source", "title", "url", "published_at", "category"}
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("La Bourse de Paris clôture en hausse, le CAC 40 gagne 1 %", "Marchés"),
+        ("Wall Street finit en forte baisse, le pétrole recule", "Marchés"),
+        ("La BCE relève ses taux directeurs face à l'inflation", "Éco"),
+        ("Le déficit public français se creuse, alerte du FMI", "Éco"),
+        ("L'OTAN annonce de nouvelles sanctions contre Moscou", "Géopolitique"),
+        ("Cessez-le-feu négocié sous l'égide de l'ONU", "Géopolitique"),
+        ("Un festival de musique attire des milliers de visiteurs", "Monde"),
+        ("Victoire sportive historique pour l'équipe de France", "Monde"),
+        ("L'Europe renforce sa coopération sur l'énergie", "Monde"),
+        ("Nvidia shares fall further as earnings disappoint", "Marchés"),
+        ("Prepare for pain if Trump pulls trigger on interest rates", "Éco"),
+        (
+            "North Korea calls on citizens to crowdfund warship construction",
+            "Géopolitique",
+        ),
+        ("In 1938 a deadly wave spurred Bondi lifesavers into action", "Monde"),
+        ("Australia lags behind Asian trading partners in electrification", "Monde"),
+    ],
+)
+def test_categorize(title: str, expected: str) -> None:
+    assert categorize(title) == expected
+
+
+def test_save_tape_stores_category(tmp_path) -> None:
+    db = tmp_path / "test.db"
+    init_db(db)
+    items = [
+        FeedItem(source="A", title="La BCE décide", url="https://a.example/1"),
+        FeedItem(source="A", title="Revu", url="https://a.example/1"),
+    ]
+    items[1].category = "Marchés"
+    save_tape(db, items)
+    tape = get_tape(db)
+    assert len(tape) == 1
+    assert tape[0]["category"] == "Marchés"

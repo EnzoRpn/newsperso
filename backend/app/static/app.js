@@ -306,6 +306,10 @@ function indicatorsHtml(indicators) {
 
 /* ---------- Terminal : ruban + indicateurs en direct ---------- */
 
+const TAPE_TABS = ["Tous", "Éco", "Marchés", "Géopolitique", "Monde"];
+let tapeFilter = "Tous";
+let lastTape = [];
+
 function relativeTime(iso) {
   if (!iso) return "";
   const then = new Date(iso);
@@ -357,34 +361,121 @@ function renderTapeList(items) {
     zone.innerHTML = "";
     return;
   }
+  lastTape = items;
   zone.classList.remove("hidden");
+  const counts = new Map();
+  for (const item of items) {
+    const category = item.category || "Monde";
+    counts.set(category, (counts.get(category) || 0) + 1);
+  }
+  const tabs = TAPE_TABS.map((label) => {
+    const count = label === "Tous" ? items.length : counts.get(label) || 0;
+    return `<button class="region-tab tape-tab${tapeFilter === label ? " active" : ""}" data-cat="${esc(label)}">${esc(label)} <span class="tab-count">${count}</span></button>`;
+  }).join("");
+  const visible = items.filter(
+    (item) => tapeFilter === "Tous" || (item.category || "Monde") === tapeFilter
+  );
+  const entries = visible
+    .slice(0, 30)
+    .map(
+      (item) => `<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
+          <span class="tape-source">${esc(item.source)}</span>
+          <span class="tape-title">${esc(item.title)}</span>
+          <span class="tape-cat">${esc(item.category || "Monde")}</span>
+          <span class="tape-time">${esc(relativeTime(item.published_at))}</span>
+        </a></li>`
+    )
+    .join("");
   zone.innerHTML = `<div class="indicators-head">
       <h3>Fil marchés &amp; monde</h3>
       <p>Derniers titres des rédactions suivies, rafraîchis automatiquement — sans synthèse, source cliquable.</p>
     </div>
-    <ul class="tape-entries">${items
-      .map(
-        (item) => `<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
-          <span class="tape-source">${esc(item.source)}</span>
-          <span class="tape-title">${esc(item.title)}</span>
-          <span class="tape-time">${esc(relativeTime(item.published_at))}</span>
-        </a></li>`
-      )
-      .join("")}</ul>`;
+    <nav class="region-tabs tape-tabs" aria-label="Filtrer le fil">${tabs}</nav>
+    ${entries
+      ? `<ul class="tape-entries">${entries}</ul>`
+      : '<p class="search-empty">Aucun titre dans cette catégorie pour le moment.</p>'}`;
+  zone.querySelectorAll(".tape-tab").forEach((el) => {
+    el.addEventListener("click", () => {
+      tapeFilter = el.dataset.cat;
+      renderTapeList(lastTape);
+    });
+  });
+}
+
+function eventTime(event) {
+  if (event.datetime_iso) {
+    const when = new Date(event.datetime_iso);
+    if (!isNaN(when)) {
+      return when.toLocaleString("fr-FR", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+  }
+  return event.time_label || "horaire à confirmer";
+}
+
+function impactClass(impact) {
+  const known = ["high", "medium", "low", "holiday"];
+  const lower = String(impact || "").toLowerCase();
+  return known.includes(lower) ? lower : "low";
+}
+
+function renderCalendar(events) {
+  const zone = document.getElementById("calendar-panel");
+  if (!events || !events.length) {
+    zone.classList.add("hidden");
+    zone.innerHTML = "";
+    return;
+  }
+  zone.classList.remove("hidden");
+  const rows = events
+    .map((event) => {
+      const data = [
+        event.forecast ? `Prévision : ${event.forecast}` : "",
+        event.previous ? `Précédent : ${event.previous}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `<li title="${esc(data || "Pas de consensus disponible")}">
+          <span class="impact impact-${impactClass(event.impact)}">${esc(event.impact || "n/d")}</span>
+          <span class="event-when">${esc(eventTime(event))}</span>
+          <span class="event-country">${esc(event.country)}</span>
+          ${
+            event.url
+              ? `<a href="${esc(event.url)}" target="_blank" rel="noopener noreferrer">${esc(event.title)}</a>`
+              : `<span class="event-title">${esc(event.title)}</span>`
+          }
+        </li>`;
+    })
+    .join("");
+  zone.innerHTML = `<div class="indicators-head">
+      <h3>Échéances économiques de la semaine</h3>
+      <p>Décisions de banques centrales, inflation, emploi… — heure de Paris, survolez une ligne pour le consensus. Actualisé avec le fil.</p>
+    </div>
+    <ul class="calendar-entries">${rows}</ul>`;
 }
 
 async function refreshTerminal() {
   let tape = [];
   let indicators = [];
+  let events = [];
   try {
     tape = await api("/api/tape?limit=60");
   } catch (e) { /* ruban indisponible */ }
   try {
     indicators = await api("/api/indicators");
   } catch (e) { /* indicateurs indisponibles */ }
+  try {
+    events = await api("/api/calendar?limit=40");
+  } catch (e) { /* calendrier indisponible */ }
   renderTape(tape);
-  renderTapeList(tape.slice(0, 30));
+  renderTapeList(tape);
   renderLiveIndicators(indicators);
+  renderCalendar(events);
 }
 
 function barsHtml(rows, colorOf) {

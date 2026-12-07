@@ -66,7 +66,27 @@ CREATE TABLE IF NOT EXISTS news_tape (
 );
 """
 
+CALENDAR_SCHEMA = """
+CREATE TABLE IF NOT EXISTS calendar_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    country TEXT NOT NULL DEFAULT '',
+    datetime_iso TEXT NOT NULL DEFAULT '',
+    time_label TEXT NOT NULL DEFAULT '',
+    impact TEXT NOT NULL DEFAULT '',
+    forecast TEXT NOT NULL DEFAULT '',
+    previous TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    UNIQUE(title, country, datetime_iso)
+);
+"""
+
 TAPE_MAX_ROWS = 400
+CALENDAR_MAX_LIMIT = 200
+
+TAPE_COLUMNS_MIGRATIONS = (
+    "ALTER TABLE news_tape ADD COLUMN category TEXT NOT NULL DEFAULT ''",
+)
 
 ITEM_COLUMNS_MIGRATIONS = (
     "ALTER TABLE items ADD COLUMN source_summary TEXT NOT NULL DEFAULT ''",
@@ -95,7 +115,12 @@ def init_db(db_path: Path) -> None:
             connection.executescript(SCHEMA)
             connection.executescript(ERROR_SCHEMA)
             connection.executescript(TAPE_SCHEMA)
-            for statement in ITEM_COLUMNS_MIGRATIONS + EDITION_COLUMNS_MIGRATIONS:
+            connection.executescript(CALENDAR_SCHEMA)
+            for statement in (
+                ITEM_COLUMNS_MIGRATIONS
+                + EDITION_COLUMNS_MIGRATIONS
+                + TAPE_COLUMNS_MIGRATIONS
+            ):
                 try:
                     connection.execute(statement)
                 except sqlite3.OperationalError:
@@ -299,9 +324,9 @@ def save_tape(
             if not item.url or not item.title:
                 continue
             connection.execute(
-                """INSERT INTO news_tape (source, title, url, published_at)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(url) DO NOTHING""",
+                """INSERT INTO news_tape (source, title, url, published_at, category)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(url) DO UPDATE SET category = excluded.category""",
                 (
                     item.source,
                     item.title,
@@ -309,6 +334,7 @@ def save_tape(
                     item.published_at.isoformat(timespec="seconds")
                     if item.published_at
                     else "",
+                    item.category,
                 ),
             )
         connection.execute(
@@ -325,11 +351,58 @@ def get_tape(db_path: Path, limit: int = 100) -> list[dict]:
     connection = connect(db_path)
     try:
         rows = connection.execute(
-            """SELECT source, title, url, published_at FROM news_tape
+            """SELECT source, title, url, published_at, category FROM news_tape
                ORDER BY (published_at = ''), published_at DESC, id DESC
                LIMIT ?""",
             (max(1, min(limit, TAPE_MAX_ROWS)),),
         ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+
+def save_calendar(db_path: Path, events: list[dict]) -> int:
+    """Remplace le calendrier de la semaine ; renvoie le nombre d'échéances."""
+    with _writer(db_path) as connection:
+        connection.execute("DELETE FROM calendar_events")
+        for event in events:
+            if not event.get("title"):
+                continue
+            connection.execute(
+                """INSERT OR IGNORE INTO calendar_events
+                   (title, country, datetime_iso, time_label, impact,
+                    forecast, previous, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    event["title"],
+                    event.get("country", ""),
+                    event.get("datetime_iso", ""),
+                    event.get("time_label", ""),
+                    event.get("impact", ""),
+                    event.get("forecast", ""),
+                    event.get("previous", ""),
+                    event.get("url", ""),
+                ),
+            )
+        total = connection.execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0]
+    return int(total)
+
+
+def get_calendar(
+    db_path: Path, limit: int = 40, after: str | None = None
+) -> list[dict]:
+    """Échéances triées chronologiquement ; les horaires inconnus en dernier."""
+    connection = connect(db_path)
+    try:
+        query = """SELECT title, country, datetime_iso, time_label, impact,
+                          forecast, previous, url FROM calendar_events"""
+        params: list = []
+        if after:
+            query += " WHERE datetime_iso >= ? OR datetime_iso = ''"
+            params.append(after)
+        query += " ORDER BY (datetime_iso = ''), datetime_iso ASC, id LIMIT ?"
+        params.append(max(1, min(limit, CALENDAR_MAX_LIMIT)))
+        rows = connection.execute(query, params).fetchall()
         return [dict(row) for row in rows]
     finally:
         connection.close()

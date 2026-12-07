@@ -149,6 +149,7 @@ async def test_tape_and_indicators_endpoints(tmp_path, monkeypatch) -> None:
                 source="MarketWatch",
                 title="Fed : décision attendue",
                 url="https://mw.example/1",
+                category="Éco",
             )
         ],
     )
@@ -182,3 +183,50 @@ async def test_tape_and_indicators_endpoints(tmp_path, monkeypatch) -> None:
         indicators = client.get("/api/indicators").json()
         assert indicators[0]["symbol"] == "USD"
         assert indicators[0]["history"] == [1.09, 1.085, 1.0801]
+
+        tape_row = client.get("/api/tape").json()[0]
+        assert tape_row["category"] == "Éco"
+
+
+def test_calendar_endpoint_filters_upcoming(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.database import init_db, save_calendar
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    save_calendar(
+        db,
+        [
+            {
+                "title": "Federal Funds Rate",
+                "country": "USD",
+                "datetime_iso": "2030-01-15T19:00:00+01:00",
+                "time_label": "7:00pm",
+                "impact": "High",
+                "forecast": "4.25%",
+                "previous": "4.00%",
+                "url": "https://example.com/ffr",
+            },
+            {
+                "title": "CPI allemand",
+                "country": "EUR",
+                "datetime_iso": "2020-01-10T09:00:00+01:00",
+                "time_label": "",
+                "impact": "Medium",
+                "forecast": "",
+                "previous": "2.1%",
+                "url": "",
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        events = client.get("/api/calendar").json()
+    assert [event["title"] for event in events] == ["Federal Funds Rate"]
+    assert events[0]["country"] == "USD"
+    assert events[0]["datetime_iso"] == "2030-01-15T19:00:00+01:00"
