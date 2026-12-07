@@ -121,9 +121,16 @@ WantedBy=multi-user.target
 
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
+- **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).
+- **Marchés & indicateurs** : panneau de données publiques relevées à la génération —
+  changes EUR (Banque centrale européenne via Frankfurter), indices (CAC 40, S&P 500,
+  Nasdaq 100, Dow Jones, Nikkei 225) et matières premières (or, WTI, Brent) via Stooq
+  avec repli automatique sur Yahoo Finance ; chaque carte affiche la variation du jour.
+  Aucune clé API, aucun service payant ; une source en échec est simplement ignorée.
 - **Article détaillé** : cliquez sur le titre d'une information pour faire rédiger
-  (localement) un article approfondi à partir de la dépêche source ; il est mis en
-  cache et réaffiché instantanément ensuite.
+  (localement) un article approfondi structuré (Les faits / Le contexte / Les enjeux /
+  Ce qu'il faut surveiller) à partir de la dépêche source ; il est mis en cache et
+  réaffiché instantanément ensuite.
 - **Thèmes** : personnalisez les champs couverts avec `NEWS_TOPICS` (ex.
   `Économie,Géopolitique & diplomatie,Sport,Culture & médias`).
 - **Générer maintenant** : relance une édition immédiate (remplace celle du jour).

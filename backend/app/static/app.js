@@ -246,6 +246,44 @@ function topicCounts(items) {
     .map(([topic, count]) => ({ topic, count }));
 }
 
+const priceFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const fxFormat = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+
+function formatIndicatorValue(indicator) {
+  if (indicator.kind === "change") return fxFormat.format(indicator.value);
+  return priceFormat.format(indicator.value);
+}
+
+function indicatorsHtml(indicators) {
+  if (!indicators || !indicators.length) return "";
+  const cards = indicators
+    .map((indicator) => {
+      const change =
+        indicator.change_pct == null
+          ? '<span class="indicator-change">n/d</span>'
+          : `<span class="indicator-change ${indicator.change_pct >= 0 ? "up" : "down"}">${
+              indicator.change_pct >= 0 ? "▲" : "▼"
+            } ${priceFormat.format(Math.abs(indicator.change_pct))} %</span>`;
+      return `<div class="indicator-card">
+        <span class="indicator-kind">${esc(indicator.kind)}</span>
+        <span class="indicator-label" title="${esc(indicator.label)} · source : ${esc(indicator.source || "")}">${esc(indicator.label)}</span>
+        <span class="indicator-value">${formatIndicatorValue(indicator)}</span>
+        ${change}
+      </div>`;
+    })
+    .join("");
+  return `<section class="indicators">
+    <div class="indicators-head">
+      <h3>Marchés &amp; indicateurs</h3>
+      <p>Données publiques relevées à la génération de l'édition — Banque centrale européenne pour les changes, Stooq pour les indices et matières premières.</p>
+    </div>
+    <div class="indicators-grid">${cards}</div>
+  </section>`;
+}
+
 function barsHtml(rows, colorOf) {
   if (!rows.length) return "";
   const total = rows.reduce((sum, row) => sum + row.count, 0);
@@ -360,6 +398,7 @@ function renderEdition(edition) {
         ${barsHtml(topicCounts(edition.items), topicColor)}
       </div>
     </div>
+    ${indicatorsHtml(edition.indicators)}
     <div class="essential">
       <h3>L'essentiel</h3>
       <ol>${essentialItems}</ol>

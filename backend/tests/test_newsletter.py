@@ -101,10 +101,23 @@ async def test_generate_edition_end_to_end(
         )
     ]
     summarize_mock = AsyncMock(return_value=_digest())
+    indicators_mock = AsyncMock(
+        return_value=[
+            {
+                "symbol": "USD",
+                "label": "Dollar US (EUR/USD)",
+                "kind": "change",
+                "value": 1.0801,
+                "change_pct": 0.01,
+                "source": "Banque centrale européenne (Frankfurter)",
+            }
+        ]
+    )
     monkeypatch.setattr(
         "app.newsletter.fetch_feeds", AsyncMock(return_value=feed_items)
     )
     monkeypatch.setattr("app.newsletter.summarize", summarize_mock)
+    monkeypatch.setattr("app.newsletter.fetch_indicators", indicators_mock)
 
     config = Config(data_dir=tmp_path)
     init_db(config.db_path)
@@ -115,7 +128,9 @@ async def test_generate_edition_end_to_end(
     assert edition["items"][0]["source_url"] == "https://example.com/bce"
     assert "Pour comprendre" in edition["markdown"]
     assert edition["provider"] == "ollama"
+    assert edition["indicators"][0]["symbol"] == "USD"
     summarize_mock.assert_awaited_once()
+    indicators_mock.assert_awaited_once()
 
 
 async def test_generate_edition_without_feeds_fails(
@@ -222,6 +237,7 @@ async def test_generate_edition_dedupes_with_history(
         "app.newsletter.fetch_feeds", AsyncMock(return_value=feed_items)
     )
     monkeypatch.setattr("app.newsletter.summarize", summarize_mock)
+    monkeypatch.setattr("app.newsletter.fetch_indicators", AsyncMock(return_value=[]))
 
     config = Config(data_dir=tmp_path)
     init_db(config.db_path)

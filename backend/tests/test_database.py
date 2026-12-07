@@ -250,6 +250,32 @@ def test_save_edition_stores_source_summary(tmp_path) -> None:
     assert item["edition_id"] == edition_id
 
 
+def test_save_and_get_indicators(tmp_path) -> None:
+    from app.database import get_edition
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    indicators = [
+        {
+            "symbol": "USD",
+            "label": "Dollar US (EUR/USD)",
+            "kind": "change",
+            "value": 1.0801,
+            "change_pct": 0.01,
+            "source": "Banque centrale européenne (Frankfurter)",
+        }
+    ]
+    edition_id = save_edition(
+        db, _digest(), "# Markdown", "ollama", "mistral", indicators=indicators
+    )
+    assert get_edition(db, edition_id)["indicators"] == indicators
+
+    replacement = save_edition(
+        db, _digest("Nouvelle"), "# Markdown 2", "ollama", "mistral"
+    )
+    assert get_edition(db, replacement)["indicators"] == []
+
+
 def test_update_item_article(tmp_path) -> None:
     from app.database import get_edition, get_item, update_item_article
 

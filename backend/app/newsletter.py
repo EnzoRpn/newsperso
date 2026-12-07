@@ -8,10 +8,13 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
+import httpx
+
 from .config import REGIONS, TOPICS, Config
 from .database import get_edition, recent_headlines, save_edition, today_key
 from .feeds import FeedItem, fetch_feeds
 from .llm import Digest, DigestItem, summarize
+from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
 
 logger = logging.getLogger("newsperso.newsletter")
 
@@ -277,6 +280,10 @@ async def generate_edition(config: Config) -> dict:
         for item in feed_items
         if item.url and item.summary
     }
+    async with httpx.AsyncClient(
+        timeout=MARKET_TIMEOUT, headers={"User-Agent": USER_AGENT}
+    ) as client:
+        indicators = await fetch_indicators(client)
 
     now = datetime.now(ZoneInfo(config.timezone))
     date_label = format_french_date(now)
@@ -292,6 +299,7 @@ async def generate_edition(config: Config) -> dict:
         model,
         config.timezone,
         source_summaries=source_summaries,
+        indicators=indicators,
     )
     logger.info(
         "édition %s enregistrée (id=%s)", today_key(config.timezone), edition_id

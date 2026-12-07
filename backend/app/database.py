@@ -62,6 +62,10 @@ ITEM_COLUMNS_MIGRATIONS = (
     "ALTER TABLE items ADD COLUMN region TEXT NOT NULL DEFAULT 'Monde'",
 )
 
+EDITION_COLUMNS_MIGRATIONS = (
+    "ALTER TABLE editions ADD COLUMN indicators TEXT NOT NULL DEFAULT '[]'",
+)
+
 
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,7 +82,7 @@ def init_db(db_path: Path) -> None:
         with connection:
             connection.executescript(SCHEMA)
             connection.executescript(ERROR_SCHEMA)
-            for statement in ITEM_COLUMNS_MIGRATIONS:
+            for statement in ITEM_COLUMNS_MIGRATIONS + EDITION_COLUMNS_MIGRATIONS:
                 try:
                     connection.execute(statement)
                 except sqlite3.OperationalError:
@@ -157,6 +161,7 @@ def save_edition(
     model: str,
     timezone: str = "Europe/Paris",
     source_summaries: dict[str, str] | None = None,
+    indicators: list[dict] | None = None,
 ) -> int:
     """Insère (ou remplace) l'édition du jour et renvoie son ID."""
     edition_date = today_key(timezone)
@@ -171,7 +176,8 @@ def save_edition(
             connection.execute("DELETE FROM items WHERE edition_id = ?", (edition_id,))
             connection.execute(
                 """UPDATE editions SET created_at = ?, headline = ?, essential = ?,
-                   explain_title = ?, explain_body = ?, markdown = ?, provider = ?, model = ?
+                   explain_title = ?, explain_body = ?, markdown = ?, provider = ?, model = ?,
+                   indicators = ?
                    WHERE id = ?""",
                 (
                     created_at,
@@ -182,6 +188,7 @@ def save_edition(
                     markdown,
                     provider,
                     model,
+                    json.dumps(indicators or [], ensure_ascii=False),
                     edition_id,
                 ),
             )
@@ -189,8 +196,8 @@ def save_edition(
             cursor = connection.execute(
                 """INSERT INTO editions
                    (edition_date, created_at, headline, essential, explain_title,
-                    explain_body, markdown, provider, model)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    explain_body, markdown, provider, model, indicators)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     edition_date,
                     created_at,
@@ -201,6 +208,7 @@ def save_edition(
                     markdown,
                     provider,
                     model,
+                    json.dumps(indicators or [], ensure_ascii=False),
                 ),
             )
             edition_id = int(cursor.lastrowid)
@@ -251,6 +259,10 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
             return None
         edition = dict(row)
         edition["essential"] = json.loads(edition["essential"])
+        try:
+            edition["indicators"] = json.loads(edition.get("indicators") or "[]")
+        except (json.JSONDecodeError, TypeError):
+            edition["indicators"] = []
         items = connection.execute(
             """SELECT id, topic, region, title, summary, source_name, source_url,
                       source_summary, article

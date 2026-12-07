@@ -565,3 +565,96 @@ html, body {
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Marchés & indicateurs ---------- */
+
+.indicators {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.2rem;
+  margin: 0 0 1.2rem;
+}
+.indicators-head h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-family: var(--sans);
+}
+.indicators-head p {
+  margin: 0 0 0.9rem;
+  font-size: 0.74rem;
+  color: var(--text-faint);
+}
+.indicators-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.6rem;
+}
+.indicator-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+}
+.indicator-kind {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+.indicator-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.indicator-value {
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.indicator-change {
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+.indicator-change.up { color: var(--ok); }
+.indicator-change.down { color: var(--danger); }
+
+/* ---------- Rendu éditorial renforcé ---------- */
+
+.edition-header {
+  padding: 1.2rem 0 1.4rem;
+  border-top: 3px double var(--border);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.6rem;
+  text-align: center;
+}
+.edition-header .expand-hint { text-align: center; }
+
+.topic-section {
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
+}
+
+@media print {
+  .topbar, .sidebar, .banner, .region-tabs, .btn-ghost, .expand-hint,
+  #errors-panel { display: none !important; }
+  .layout { display: block; }
+  body { background: #fff; color: #111; }
+  .edition-header { border-color: #999; }
+  .article-card, .essential, .indicators, .stats-panel, .explain {
+    background: #fff;
+    border-color: #bbb;
+    color: #111;
+    break-inside: avoid;
+  }
+  .edition, .content { color: #111; }
+}

@@ -1,0 +1,153 @@
+"""Tests de la collecte des indicateurs économiques (Frankfurter + Stooq/Yahoo)."""
+
+import httpx
+import pytest
+from app.market import Indicator, _change_pct, _parse_stooq_closes, fetch_indicators
+
+FRANKFURTER_BODY = {
+    "amount": 1.0,
+    "base": "EUR",
+    "rates": {
+        "2026-12-01": {"USD": 1.08, "GBP": 0.83},
+        "2026-12-04": {"USD": 1.0801, "GBP": 0.83413},
+    },
+}
+
+STOOQ_BODY = (
+    "Date,Open,High,Low,Close,Volume\n"
+    "2026-12-03,7500,7560,7480,7543.21,\n"
+    "2026-12-04,7543,7600,7530,7600.50,\n"
+)
+
+YAHOO_BODY = {
+    "chart": {
+        "result": [
+            {
+                "indicators": {
+                    "quote": [
+                        {"close": [7543.21, None, 7600.5]},
+                    ]
+                }
+            }
+        ]
+    }
+}
+
+
+def _handler_factory(
+    frankfurter_status=200,
+    stooq_status=200,
+    stooq_body=STOOQ_BODY,
+    yahoo_status=200,
+    yahoo_body=YAHOO_BODY,
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.frankfurter.dev":
+            if frankfurter_status != 200:
+                return httpx.Response(frankfurter_status)
+            return httpx.Response(200, json=FRANKFURTER_BODY)
+        if request.url.host == "stooq.com":
+            if stooq_status != 200:
+                return httpx.Response(stooq_status)
+            return httpx.Response(200, text=stooq_body)
+        if yahoo_status != 200:
+            return httpx.Response(yahoo_status)
+        return httpx.Response(200, json=yahoo_body)
+
+    return handler
+
+
+async def _fetch(handler) -> list[dict]:
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        return await fetch_indicators(client)
+
+
+async def test_fetch_indicators_combines_fx_and_quotes() -> None:
+    indicators = await _fetch(_handler_factory())
+    by_symbol = {entry["symbol"]: entry for entry in indicators}
+    assert by_symbol["USD"]["value"] == 1.0801
+    assert by_symbol["USD"]["kind"] == "change"
+    assert by_symbol["USD"]["change_pct"] == round((1.0801 / 1.08 - 1) * 100, 2)
+    assert by_symbol["^cac"]["value"] == 7600.5
+    assert by_symbol["^cac"]["kind"] == "indice"
+    assert by_symbol["^cac"]["source"] == "Stooq"
+    assert by_symbol["^cac"]["change_pct"] == round((7600.5 / 7543.21 - 1) * 100, 2)
+    assert by_symbol["xauusd"]["kind"] == "matière première"
+    assert len(indicators) == 10
+
+
+async def test_stooq_failure_falls_back_to_yahoo() -> None:
+    indicators = await _fetch(_handler_factory(stooq_status=500))
+    by_symbol = {entry["symbol"]: entry for entry in indicators}
+    assert by_symbol["USD"]["source"] == "Banque centrale européenne (Frankfurter)"
+    assert by_symbol["^FCHI"]["source"] == "Yahoo Finance"
+    assert by_symbol["^FCHI"]["label"] == "CAC 40"
+    assert by_symbol["^FCHI"]["value"] == 7600.5
+    assert len(indicators) == 10
+
+
+async def test_stooq_empty_history_falls_back_to_yahoo() -> None:
+    empty = "Date,Open,High,Low,Close,Volume\n"
+    indicators = await _fetch(_handler_factory(stooq_body=empty))
+    by_symbol = {entry["symbol"]: entry for entry in indicators}
+    assert by_symbol["^FCHI"]["source"] == "Yahoo Finance"
+    assert "USD" in by_symbol
+
+
+async def test_all_quote_sources_fail_keeps_fx_only() -> None:
+    indicators = await _fetch(_handler_factory(stooq_status=500, yahoo_status=500))
+    symbols = {entry["symbol"] for entry in indicators}
+    assert symbols == {"USD", "GBP"}
+
+
+async def test_fetch_indicators_returns_empty_when_all_fail() -> None:
+    indicators = await _fetch(
+        _handler_factory(frankfurter_status=500, stooq_status=500, yahoo_status=500)
+    )
+    assert indicators == []
+
+
+async def test_yahoo_insufficient_history_is_skipped() -> None:
+    empty_yahoo = {"chart": {"result": [{"indicators": {"quote": [{"close": []}]}}]}}
+    indicators = await _fetch(
+        _handler_factory(stooq_status=500, yahoo_body=empty_yahoo)
+    )
+    symbols = {entry["symbol"] for entry in indicators}
+    assert "USD" in symbols
+    assert symbols.isdisjoint({"^cac", "^FCHI", "xauusd"})
+
+
+def test_parse_stooq_closes_strips_thousands_separators() -> None:
+    body = 'Date,Close\n2026-12-03,"7,543.21"\n2026-12-04,"7,600.50"\n'
+    assert _parse_stooq_closes(body) == [7543.21, 7600.5]
+
+
+def test_parse_stooq_closes_skips_invalid_rows() -> None:
+    body = "Date,Close\n2026-12-03,abc\n2026-12-04,100.5\n"
+    assert _parse_stooq_closes(body) == [100.5]
+
+
+def test_change_pct_requires_two_closes() -> None:
+    assert _change_pct([]) is None
+    assert _change_pct([100.0]) is None
+    assert _change_pct([100.0, 110.0]) == 10.0
+    assert _change_pct([110.0, 99.0]) == -10.0
+
+
+def test_indicator_as_dict() -> None:
+    indicator = Indicator("^cac", "CAC 40", "indice", 7600.5, 0.76, "Stooq")
+    payload = indicator.as_dict()
+    assert payload["symbol"] == "^cac"
+    assert payload["change_pct"] == 0.76
+    assert set(payload) == {"symbol", "label", "kind", "value", "change_pct", "source"}
+
+
+@pytest.mark.parametrize(
+    ("closes", "expected"),
+    [
+        ([100.0, 50.0], -50.0),
+        ([2.0, 1.0, 4.0], 300.0),
+    ],
+)
+def test_change_pct_uses_last_two_values(closes: list[float], expected: float) -> None:
+    assert _change_pct(closes) == expected

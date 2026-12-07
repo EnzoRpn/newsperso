@@ -304,7 +304,8 @@ ARTICLE_SYSTEM_PROMPT = (
     "Tu es journaliste francophone. Tu réponds en texte simple, jamais en JSON."
 )
 
-ARTICLE_PROMPT_TEMPLATE = """À partir des seules informations ci-dessous, rédige un article détaillé en français sur le sujet : « {title} ».
+ARTICLE_PROMPT_TEMPLATE = """
+À partir des seules informations ci-dessous, rédige un article journalistique rigoureux en français sur le sujet : « {title} ».
 
 Information parue dans la newsletter : {summary}
 Source : {source_name} — {source_url}
@@ -312,10 +313,16 @@ Source : {source_name} — {source_url}
 Éléments disponibles (dépêche d'origine) :
 {context}
 
+Structure attendue — quatre sections dans cet ordre, chacune ouverte par son intitulé suivi de deux-points, en début de paragraphe :
+1. « Les faits : » uniquement ce qui est établi par les éléments fournis (qui, quoi, où, quand, chiffres exacts s'ils sont donnés).
+2. « Le contexte : » rappel factuel utile et définitions des notions techniques, expliquées avec précision pour un lecteur non spécialiste mais exigeant.
+3. « Les enjeux : » conséquences économiques, diplomatiques ou sociales possibles, formulées avec prudence (« pourrait », « selon les éléments disponibles »).
+4. « Ce qu'il faut surveiller : » échéances ou signaux concrets à suivre, uniquement s'ils se déduisent des éléments fournis.
+
 Consignes :
-- 4 à 6 paragraphes, ton neutre et factuel, style journalistique accessible ;
-- contextualise (qui, quoi, où, quand) et explique pédagogiquement les notions clés pour un lecteur non spécialiste ;
-- n'invente AUCUN fait, chiffre, citation ou nom absent des éléments fournis ; en cas d'information manquante, reste prudent au lieu de spéculer ;
+- ton neutre, précis, style factuel proche de l'analyse ;
+- n'invente AUCUN fait, chiffre, citation ou nom absent des éléments fournis ; si une information manque, signale-le explicitement au lieu de spéculer ;
+- toute projection reste clairement conditionnelle ;
 - réponds uniquement avec le texte de l'article, sans titre ni formule de conclusion générique.
 """
 
