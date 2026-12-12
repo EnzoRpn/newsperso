@@ -231,6 +231,13 @@ Dans tous les cas, le **terminal** (ruban, marchés en direct, calendrier
   généré localement permet d'ouvrir la source sur votre téléphone.
 - **Mur de tuiles** : glissez-déposez les cartes de « Marchés en direct » pour les
   réordonner — la disposition est mémorisée dans votre navigateur.
+- **🖨 Ouvrir en PDF** (bouton dans l'édition) : ouvre la version presse dans un
+  nouvel onglet. Dans cette vue, `Ctrl+P` → « Destination : Enregistrer au format
+  PDF » pour archiver ou imprimer l'édition.
+- **Rapport d'erreur copiable** : cliquez sur une ligne du panneau rouge — un
+  pop-up affiche le code court, la date et le message complet, avec un bouton
+  **« Copier le rapport »**. Collez le rapport tel quel à l'assistance pour un
+  diagnostic rapide.
 
 ## Notifications sur le téléphone (ntfy, optionnel)
 
@@ -268,8 +275,10 @@ sudo docker compose up -d
 ## Dépannage rapide
 
 Chaque erreur du panneau rouge porte un **code court** (ex. `HTTP-502`,
-`LLM-ERR`, `NET-TIMEOUT`, `NET-UNREACH`, `DB-ERR`, `RUNTIME`). Cliquez sur
-le code dans le panneau pour le copier, puis transmettez-le tel quel :
+`LLM-ERR`, `NET-TIMEOUT`, `NET-UNREACH`, `DB-ERR`, `RUNTIME`). **Cliquez sur la
+ligne d'erreur** : un pop-up s'ouvre avec le rapport complet et un bouton
+« Copier le rapport » — collez-le tel quel. Le copier-coller du code seul
+fonctionne aussi (clic sur le code) :
 
 | Code | Signification | Piste |
 | --- | --- | --- |

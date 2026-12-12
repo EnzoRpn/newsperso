@@ -144,6 +144,8 @@ async function refreshStatus() {
 
 /* ---------- Journal des erreurs ---------- */
 
+let lastErrors = [];
+
 async function refreshErrors() {
   let errors = [];
   try {
@@ -154,16 +156,23 @@ async function refreshErrors() {
   const panel = document.getElementById("errors-panel");
   const list = document.getElementById("errors-list");
   panel.classList.toggle("hidden", errors.length === 0);
+  lastErrors = errors;
   list.innerHTML = errors
     .map(
-      (entry) => `
+      (entry, index) => `
       <li>
         <span class="error-date">${esc(entry.created_at.replace("T", " "))}</span>
         ${entry.code ? `<button class="error-code" type="button" data-code="${esc(entry.code)}" title="Cliquez pour copier le code d'erreur">${esc(entry.code)}</button>` : ""}
         <span class="error-message" title="${esc(entry.message)}">${esc(entry.message)}</span>
+        <button class="error-report-btn" type="button" data-error-index="${index}" title="Ouvre le rapport complet, prêt à copier">📄 Rapport…</button>
       </li>`
     )
     .join("");
+  list.querySelectorAll(".error-report-btn").forEach((button) => {
+    button.addEventListener("click", () => {
+      openErrorReport(lastErrors[Number(button.dataset.errorIndex)]);
+    });
+  });
   list.querySelectorAll(".error-code").forEach((button) => {
     button.addEventListener("click", () => {
       const code = button.dataset.code || "";
@@ -912,9 +921,12 @@ function renderEdition(edition) {
     </div>
     <footer class="edition-footer">
       <span>Généré via ${esc(edition.provider)} · ${esc(edition.model)}</span>
-      <a href="/api/editions/${edition.id}/export.md" download>
-        <button class="btn-ghost">Exporter en Markdown</button>
-      </a>
+      <span class="footer-actions">
+        <button class="btn-ghost" type="button" data-print="${edition.id}" title="Ouvre la version imprimable dans un nouvel onglet (PDF via Ctrl+P → « Enregistrer au format PDF »)">🖨 Ouvrir en PDF</button>
+        <a href="/api/editions/${edition.id}/export.md" download>
+          <button class="btn-ghost">Exporter en Markdown</button>
+        </a>
+      </span>
     </footer>`;
 
   container.querySelectorAll(".article-title").forEach((el) => {
@@ -934,6 +946,9 @@ function renderEdition(edition) {
   });
   container.querySelectorAll(".btn-listen").forEach((el) => {
     el.addEventListener("click", () => toggleBriefing(edition));
+  });
+  container.querySelectorAll("[data-print]").forEach((el) => {
+    el.addEventListener("click", () => openEditionPrint(Number(el.dataset.print)));
   });
   loadEditionDiff(edition);
 }
@@ -1026,6 +1041,78 @@ function attachFocusButton(detail, item) {
   button.textContent = "📖 Lecture plein écran";
   button.addEventListener("click", () => openFocus(item));
   detail.appendChild(button);
+}
+
+function openEditionPrint(editionId) {
+  window.open(`/api/editions/${editionId}/print`, "_blank", "noopener");
+}
+
+/* ---------- Pop-up de rapport d'erreur copiable ---------- */
+
+function errorReportText(entry) {
+  return [
+    "newsperso — rapport d'erreur",
+    `Code    : ${entry.code || "(non codée)"}`,
+    `Date    : ${(entry.created_at || "").replace("T", " ")}`,
+    `Message : ${entry.message || ""}`,
+  ].join("\n");
+}
+
+function openErrorReport(entry) {
+  const overlay = document.getElementById("error-overlay");
+  if (!overlay) return;
+  const report = errorReportText(entry);
+  overlay.innerHTML = `<div class="error-modal" role="dialog" aria-modal="true" aria-label="Rapport d'erreur">
+      <button class="error-modal-close" type="button" title="Fermer (Échap)">✕</button>
+      <h3>Rapport d'erreur</h3>
+      <p class="error-modal-hint">
+        Cliquez sur <b>« Copier le rapport »</b> puis collez-le tel quel dans la
+        conversation pour un diagnostic rapide.
+      </p>
+      <textarea id="error-report-text" readonly rows="6">${esc(report)}</textarea>
+      <div class="error-modal-actions">
+        <button class="btn-primary" type="button" id="error-report-copy">📋 Copier le rapport</button>
+        <button class="btn-ghost" type="button" id="error-report-select">Sélectionner manuellement</button>
+      </div>
+      <p class="error-modal-status" id="error-report-status"></p>
+    </div>`;
+  overlay.classList.remove("hidden");
+  document.body.classList.add("error-modal-open");
+  const modalClose = overlay.querySelector(".error-modal-close");
+  if (modalClose) modalClose.addEventListener("click", closeErrorReport);
+  const textarea = overlay.querySelector("#error-report-text");
+  const status = overlay.querySelector("#error-report-status");
+  const markCopied = () => {
+    if (status) status.textContent = "✓ Rapport copié — collez-le dans la conversation";
+  };
+  const copyBtn = overlay.querySelector("#error-report-copy");
+  if (copyBtn) copyBtn.addEventListener("click", () => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(report).then(markCopied).catch(() => {
+        if (textarea) textarea.select();
+      });
+    } else if (textarea) {
+      textarea.select();
+      markCopied();
+    }
+  });
+  const selectBtn = overlay.querySelector("#error-report-select");
+  if (selectBtn) selectBtn.addEventListener("click", () => {
+    if (textarea) {
+      textarea.focus();
+      textarea.select();
+      if (status) status.textContent = "Texte sélectionné — Ctrl+C pour copier";
+    }
+  });
+  if (textarea) textarea.focus();
+}
+
+function closeErrorReport() {
+  const overlay = document.getElementById("error-overlay");
+  if (!overlay) return;
+  overlay.classList.add("hidden");
+  overlay.innerHTML = "";
+  document.body.classList.remove("error-modal-open");
 }
 
 /* ---------- Briefing audio (synthèse vocale locale du navigateur) ---------- */
@@ -1572,6 +1659,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (paletteOpen) closePalette();
     closeFocus();
+    closeErrorReport();
     return;
   }
   if (!paletteOpen) return;

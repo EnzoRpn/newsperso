@@ -43,6 +43,7 @@ from .llm import develop_article
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
 from .newsletter import generate_edition
 from .notifications import NTFY_TIMEOUT, send_ntfy
+from .printview import render_print_html
 from .tape import TAPE_INTERVAL_MINUTES, fetch_tape
 
 logging.basicConfig(
@@ -459,6 +460,18 @@ async def api_edition(edition_id: int) -> dict:
     if edition is None:
         raise HTTPException(status_code=404, detail="Édition introuvable")
     return edition
+
+
+@app.get("/api/editions/{edition_id}/print")
+def api_print(edition_id: int) -> Response:
+    """Vue imprimable de l'édition : PDF via la boîte d'impression du navigateur."""
+    edition = get_edition(config.db_path, edition_id)
+    if edition is None:
+        raise HTTPException(status_code=404, detail="Édition introuvable")
+    return Response(
+        content=render_print_html(edition),
+        media_type="text/html; charset=utf-8",
+    )
 
 
 @app.get("/api/editions/{edition_id}/export.md")

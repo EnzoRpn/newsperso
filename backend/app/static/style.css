@@ -1409,3 +1409,97 @@ body.paper-mode .explain p {
   font-size: 1.02rem;
   line-height: 1.7;
 }
+
+/* ---------- Bouton PDF + footer ---------- */
+
+.footer-actions {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---------- Pop-up de rapport d'erreur ---------- */
+
+.error-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.error-modal {
+  width: min(560px, 100%);
+  background: var(--bg-raised);
+  border: 1px solid rgba(232, 104, 75, 0.45);
+  border-radius: var(--radius);
+  padding: 1.2rem 1.4rem;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  position: relative;
+}
+.error-modal h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--danger);
+}
+.error-modal-hint {
+  margin: 0 0 0.8rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.error-modal textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  resize: vertical;
+}
+.error-modal-actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+  flex-wrap: wrap;
+}
+.error-modal-status {
+  margin: 0.5rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ok);
+  min-height: 1.1em;
+}
+.error-modal-close {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  width: 1.9rem;
+  height: 1.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.error-modal-close:hover { border-color: var(--danger); color: var(--danger); }
+.error-report-btn {
+  display: inline-block;
+  margin-top: 0.4rem;
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  cursor: pointer;
+}
+.error-report-btn:hover { border-color: var(--accent); color: var(--accent); }

@@ -174,7 +174,8 @@ WantedBy=multi-user.target
 - **Notifications ntfy** (optionnel, gratuit, auto-hébergeable) : notification téléphone si l'édition du jour échoue, et 30 minutes (réglable) avant une échéance économique majeure. Désactivé par défaut — configurez `NTFY_URL`.
 - **Recherche dans le fil** : champ de recherche au-dessus du fil marchés & monde (titre ou source, filtre instantané côté client).
 - **Rétention** : avec `RETENTION_DAYS=90` par exemple, les éditions de plus de 90 jours sont purgées chaque nuit à 4 h 30 (0 = tout conserver).
-- **Journal des erreurs avec code** : les 5 dernières erreurs apparaissent dans le panneau rouge, chacune accompagnée d'un **code court** (`HTTP-502`, `LLM-ERR`, `NET-TIMEOUT`, `DB-ERR`…) — **cliquez sur le code pour le copier** et le transmettre facilement pour diagnostic.
+- **Journal des erreurs avec code et rapport copiable** : les 5 dernières erreurs apparaissent dans le panneau rouge, chacune accompagnée d'un **code court** (`HTTP-502`, `LLM-ERR`, `NET-TIMEOUT`, `DB-ERR`…). **Cliquez sur une erreur** pour ouvrir un pop-up de rapport complet (code, date, message détaillé) avec un bouton **« Copier le rapport »** (et Ctrl+C) — collez-le tel quel pour le diagnostic.
+- **Édition en PDF** : bouton **« 🖨 Ouvrir en PDF »** dans chaque édition — ouvre une version presse (en-tête journal, typographie optimisée) dans un nouvel onglet ; `Ctrl+P → « Enregistrer au format PDF »` pour l'archiver ou l'imprimer.
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).
@@ -190,7 +191,7 @@ WantedBy=multi-user.target
 - **Thèmes** : personnalisez les champs couverts avec `NEWS_TOPICS` (ex.
   `Économie,Géopolitique & diplomatie,Sport,Culture & médias`).
 - **Générer maintenant** : relance une édition immédiate (remplace celle du jour).
-- **Exporter** : chaque édition est téléchargeable en Markdown.
+- **Exporter** : chaque édition est téléchargeable en Markdown, ou imprimable en PDF (`🖨 Ouvrir en PDF` → `Ctrl+P`).
 - **Sauvegarde** : tout l'état tient dans `data/newsperso.db` — copiez ce fichier, c'est tout.
 
 ## Développement
