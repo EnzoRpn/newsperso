@@ -280,7 +280,7 @@ function indicatorCard(indicator) {
       : `<span class="indicator-change ${indicator.change_pct >= 0 ? "up" : "down"}">${
           indicator.change_pct >= 0 ? "▲" : "▼"
         } ${priceFormat.format(Math.abs(indicator.change_pct))} %</span>`;
-  return `<div class="indicator-card">
+  return `<div class="indicator-card${chartSymbol === indicator.symbol ? " selected" : ""}" data-symbol="${esc(indicator.symbol)}" title="Cliquer pour afficher le graphique détaillé">
     <span class="indicator-kind">${esc(indicator.kind)}</span>
     <span class="indicator-label" title="${esc(indicator.label)} · source : ${esc(indicator.source || "")}">${esc(indicator.label)}</span>
     <span class="indicator-value">${formatIndicatorValue(indicator)}</span>
@@ -291,6 +291,48 @@ function indicatorCard(indicator) {
 
 function indicatorsGrid(indicators) {
   return `<div class="indicators-grid">${indicators.map(indicatorCard).join("")}</div>`;
+}
+
+function bigChartSvg(history) {
+  const min = Math.min(...history);
+  const max = Math.max(...history);
+  const range = max - min || 1;
+  const width = 560;
+  const height = 200;
+  const pad = 10;
+  const points = history.map((value, index) => {
+    const x = pad + (index / (history.length - 1)) * (width - 2 * pad);
+    const y = height - pad - ((value - min) / range) * (height - 2 * pad);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const line = points.join(" ");
+  const up = history[history.length - 1] >= history[0];
+  const color = up ? "var(--ok)" : "var(--danger)";
+  const area = `10,${height - pad} ${line} ${width - pad},${height - pad}`;
+  const fill = up ? "rgba(87,196,143,0.10)" : "rgba(232,104,75,0.10)";
+  return `<svg class="bigchart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Graphique détaillé"><polygon points="${area}" fill="${fill}" stroke="none"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function chartDetailHtml(indicator) {
+  const history = indicator.history || [];
+  if (!history || history.length < 2) {
+    return '<div class="chart-detail"><p class="search-empty">Historique insuffisant pour tracer un graphique.</p></div>';
+  }
+  const dates = indicator.history_dates || [];
+  const min = Math.min(...history);
+  const max = Math.max(...history);
+  const axis = dates.length
+    ? `<div class="chart-axis"><span>${esc(dates[0])}</span><span>min ${priceFormat.format(min)} · max ${priceFormat.format(max)}</span><span>${esc(dates[dates.length - 1])}</span></div>`
+    : `<div class="chart-axis"><span>min ${priceFormat.format(min)} · max ${priceFormat.format(max)}</span></div>`;
+  return `<div class="chart-detail">
+    <div class="chart-head">
+      <span class="chart-title">${esc(indicator.label)} <span class="chart-kind">${esc(indicator.kind)}</span></span>
+      <span class="chart-meta">${esc(indicator.source || "")} · ${history.length} séances</span>
+      <button class="chart-close" type="button" title="Fermer le graphique">✕</button>
+    </div>
+    ${bigChartSvg(history)}
+    ${axis}
+  </div>`;
 }
 
 function indicatorsHtml(indicators) {
@@ -309,6 +351,8 @@ function indicatorsHtml(indicators) {
 const TAPE_TABS = ["Tous", "Éco", "Marchés", "Géopolitique", "Monde"];
 let tapeFilter = "Tous";
 let lastTape = [];
+let chartSymbol = null;
+let lastLiveIndicators = [];
 
 function relativeTime(iso) {
   if (!iso) return "";
@@ -346,12 +390,30 @@ function renderLiveIndicators(indicators) {
     zone.innerHTML = "";
     return;
   }
+  lastLiveIndicators = indicators;
   zone.classList.remove("hidden");
+  const selected = chartSymbol
+    ? indicators.find((candidate) => candidate.symbol === chartSymbol)
+    : null;
   zone.innerHTML = `<div class="indicators-head">
       <h3>Marchés en direct</h3>
-      <p>Changes (Banque centrale européenne), indices et matières premières — actualisation automatique chaque minute.</p>
+      <p>Changes (Banque centrale européenne), indices et matières premières — actualisation automatique chaque minute. Cliquez sur une carte pour le graphique sur un mois.</p>
     </div>
+    ${selected ? chartDetailHtml(selected) : ""}
     ${indicatorsGrid(indicators)}`;
+  zone.querySelectorAll(".indicator-card").forEach((el) => {
+    el.addEventListener("click", () => {
+      chartSymbol = chartSymbol === el.dataset.symbol ? null : el.dataset.symbol;
+      renderLiveIndicators(lastLiveIndicators);
+    });
+  });
+  const close = zone.querySelector(".chart-close");
+  if (close) {
+    close.addEventListener("click", () => {
+      chartSymbol = null;
+      renderLiveIndicators(lastLiveIndicators);
+    });
+  }
 }
 
 function renderTapeList(items) {
@@ -493,6 +555,75 @@ function barsHtml(rows, colorOf) {
     .join("")}</div>`;
 }
 
+const MAP_SHAPES = [
+  {
+    key: "Amériques",
+    polys: [
+      "18,38 40,26 78,20 108,30 118,44 100,52 108,64 92,78 74,86 60,74 40,66 26,52",
+      "92,96 112,90 126,102 128,124 118,150 106,176 98,188 92,170 88,140 86,112",
+    ],
+  },
+  {
+    key: "Europe",
+    polys: ["186,34 210,26 232,30 240,42 232,54 216,62 200,66 188,56 182,44"],
+  },
+  {
+    key: "Afrique",
+    polys: [
+      "186,74 214,68 236,76 244,92 240,112 228,134 214,158 204,168 196,152 188,124 180,96",
+    ],
+  },
+  {
+    key: "Asie",
+    polys: [
+      "240,26 280,18 330,22 368,34 376,52 360,66 340,64 330,80 312,92 294,86 276,70 258,58 244,44",
+    ],
+  },
+  {
+    key: "Océanie",
+    polys: ["322,132 350,124 372,134 376,152 362,168 338,172 322,160"],
+  },
+];
+const MAP_REGIONS = ["Amériques", "Europe", "France", "Afrique", "Asie", "Océanie"];
+
+function worldMapHtml(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const region = item.region || "Monde";
+    if (region === "Monde") continue;
+    counts.set(region, (counts.get(region) || 0) + 1);
+  }
+  if (!counts.size) return "";
+  const max = Math.max(1, ...counts.values());
+  const shapes = MAP_SHAPES.map((shape) => {
+    const count = counts.get(shape.key) || 0;
+    const alpha = count === 0 ? 0 : 0.18 + 0.62 * (count / max);
+    return shape.polys
+      .map(
+        (points) =>
+          `<polygon points="${points}" fill="rgba(232,176,75,${alpha.toFixed(2)})" stroke="var(--border)" stroke-width="1"><title>${esc(shape.key)} : ${count} information(s)</title></polygon>`
+      )
+      .join("");
+  }).join("");
+  const legend = MAP_REGIONS.map((region) => {
+    const count = counts.get(region) || 0;
+    return `<li><span class="map-dot${count ? " on" : ""}"></span>${esc(region)} <span class="map-count">${count}</span></li>`;
+  }).join("");
+  return `<section class="worldmap">
+    <div class="indicators-head">
+      <h3>Carte de l'actualité</h3>
+      <p>Intensité de la couverture par zone dans cette édition — le disque marque la France.</p>
+    </div>
+    <div class="map-wrap">
+      <svg class="worldmap-svg" viewBox="0 0 400 210" role="img" aria-label="Carte du monde stylisée de l'actualité">
+        ${shapes}
+        <circle cx="196" cy="52" r="4" fill="var(--accent)" stroke="var(--bg)" stroke-width="1"><title>France : ${counts.get("France") || 0} information(s)</title></circle>
+      </svg>
+      <ul class="map-legend">${legend}</ul>
+    </div>
+  </section>`;
+}
+
 function renderEdition(edition) {
   const container = document.getElementById("edition");
   container.classList.remove("hidden");
@@ -592,6 +723,7 @@ function renderEdition(edition) {
         ${barsHtml(topicCounts(edition.items), topicColor)}
       </div>
     </div>
+    ${worldMapHtml(edition.items)}
     ${indicatorsHtml(edition.indicators)}
     <div class="essential">
       <h3>L'essentiel</h3>
@@ -738,6 +870,26 @@ async function generate() {
 }
 
 document.getElementById("btn-generate").addEventListener("click", generate);
+
+/* ---------- Mode terminal plein écran ---------- */
+
+const terminalBtn = document.getElementById("btn-terminal");
+
+function setTerminalMode(on) {
+  document.body.classList.toggle("terminal-mode", on);
+  terminalBtn.textContent = on ? "✕ Quitter le terminal" : "🖥 Vue terminal";
+  try {
+    localStorage.setItem("newsperso-terminal", on ? "1" : "0");
+  } catch (e) { /* stockage indisponible */ }
+}
+
+terminalBtn.addEventListener("click", () => {
+  setTerminalMode(!document.body.classList.contains("terminal-mode"));
+});
+try {
+  if (localStorage.getItem("newsperso-terminal") === "1") setTerminalMode(true);
+} catch (e) { /* stockage indisponible */ }
+
 refreshStatus().then(refreshEditions).then(refreshErrors);
 refreshTerminal();
 setInterval(refreshTerminal, 60000);

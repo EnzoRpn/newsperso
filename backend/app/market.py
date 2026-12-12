@@ -28,7 +28,8 @@ YAHOO_USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/120.0 Safari/537.36"
 )
-HISTORY_DAYS = 10
+HISTORY_DAYS = 35
+HISTORY_POINTS_MAX = 40
 
 FRANKFURTER_BASE = "https://api.frankfurter.dev/v1"
 STOOQ_BASE = "https://stooq.com/q/d/l"
@@ -77,6 +78,7 @@ class Indicator:
     change_pct: float | None
     source: str
     history: list[float] = field(default_factory=list)
+    history_dates: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -110,9 +112,9 @@ async def _fetch_frankfurter(client: httpx.AsyncClient) -> list[Indicator]:
         value, prior = last.get(code), previous.get(code)
         if not value or not prior:
             continue
-        history = [float(rates[date][code]) for date in dates if rates[date].get(code)][
-            -8:
-        ]
+        pairs = [
+            (date, float(rates[date][code])) for date in dates if rates[date].get(code)
+        ][-HISTORY_POINTS_MAX:]
         indicators.append(
             Indicator(
                 symbol=code,
@@ -121,20 +123,27 @@ async def _fetch_frankfurter(client: httpx.AsyncClient) -> list[Indicator]:
                 value=float(value),
                 change_pct=round((float(value) / float(prior) - 1) * 100, 2),
                 source="Banque centrale européenne (Frankfurter)",
-                history=history,
+                history=[pair[1] for pair in pairs],
+                history_dates=[pair[0] for pair in pairs],
             )
         )
     return indicators
 
 
-def _parse_stooq_closes(text: str) -> list[float]:
+def _parse_stooq_series(text: str) -> tuple[list[float], list[str]]:
     closes: list[float] = []
+    dates: list[str] = []
     for row in csv.DictReader(io.StringIO(text)):
         try:
             closes.append(float(row["Close"].replace(",", "")))
+            dates.append(str(row.get("Date", "")))
         except (KeyError, TypeError, ValueError):
             continue
-    return closes
+    return closes, dates
+
+
+def _parse_stooq_closes(text: str) -> list[float]:
+    return _parse_stooq_series(text)[0]
 
 
 async def _fetch_stooq(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator | None:
@@ -142,9 +151,10 @@ async def _fetch_stooq(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator 
     url = f"{STOOQ_BASE}/?s={quote(spec.symbol, safe='')}&d1={start}&d2={end}&i=d"
     response = await client.get(url)
     response.raise_for_status()
-    closes = _parse_stooq_closes(response.text)
+    closes, dates = _parse_stooq_series(response.text)
     if len(closes) < 2:
         raise ValueError(f"historique insuffisant pour {spec.symbol}")
+    pairs = list(zip(dates, closes))[-HISTORY_POINTS_MAX:]
     return Indicator(
         symbol=spec.symbol,
         label=spec.label,
@@ -152,25 +162,34 @@ async def _fetch_stooq(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator 
         value=closes[-1],
         change_pct=_change_pct(closes),
         source="Stooq",
-        history=closes[-8:],
+        history=[pair[1] for pair in pairs],
+        history_dates=[pair[0] for pair in pairs],
     )
 
 
 async def _fetch_yahoo(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator:
     response = await client.get(
         f"{YAHOO_BASE}/{quote(spec.yahoo, safe='')}",
-        params={"range": "5d", "interval": "1d"},
+        params={"range": "1mo", "interval": "1d"},
         headers={"User-Agent": YAHOO_USER_AGENT},
     )
     response.raise_for_status()
     result = response.json()["chart"]["result"][0]
-    closes = [
-        float(value)
-        for value in result["indicators"]["quote"][0]["close"]
-        if value is not None
-    ]
+    timestamps = result.get("timestamp") or []
+    raw_closes = result["indicators"]["quote"][0]["close"]
+    pairs: list[tuple[str, float]] = []
+    if timestamps:
+        for timestamp, value in zip(timestamps, raw_closes):
+            if value is None:
+                continue
+            date = datetime.fromtimestamp(timestamp, tz=UTC).date().isoformat()
+            pairs.append((date, float(value)))
+    else:
+        pairs = [("", float(value)) for value in raw_closes if value is not None]
+    closes = [pair[1] for pair in pairs]
     if len(closes) < 2:
         raise ValueError(f"historique insuffisant pour {spec.yahoo}")
+    pairs = pairs[-HISTORY_POINTS_MAX:]
     return Indicator(
         symbol=spec.yahoo,
         label=spec.label,
@@ -178,7 +197,8 @@ async def _fetch_yahoo(client: httpx.AsyncClient, spec: QuoteSpec) -> Indicator:
         value=closes[-1],
         change_pct=_change_pct(closes),
         source="Yahoo Finance",
-        history=closes[-8:],
+        history=[pair[1] for pair in pairs],
+        history_dates=[pair[0] for pair in pairs],
     )
 
 

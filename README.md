@@ -114,6 +114,7 @@ WantedBy=multi-user.target
 | `DEDUPE_DAYS` | Anti-doublons : fenêtre (jours) des éditions déjà parues à exclure (0 = désactivé) | `2` |
 | `NEWS_TOPICS` | Thèmes couverts, séparés par des virgules | Économie, Géopolitique & diplomatie, Conflits & sécurité, Politique, Société, Science, tech & climat, Culture & médias, Santé, Sport |
 | `GENERATE_ON_STARTUP` | Générer au démarrage si l'édition du jour manque | `true` |
+| `LLM_FALLBACK` | Si le moteur de synthèse est en échec, produire une édition extraite localement (sans IA, zéro invention) au lieu d'échouer | `true` |
 | `NEWS_FEEDS` | Flux personnalisés : `URL\|Média,URL\|Média` | Le Monde, Le Figaro, La Tribune, The Guardian, BBC News |
 | `DATA_DIR` | Répertoire de données (base SQLite) | `/data` |
 
@@ -125,6 +126,8 @@ WantedBy=multi-user.target
   titres cliquables vers la source.
 - **Marchés en direct** : panneau auto-actualisé chaque minute (changes BCE, indices,
   matières premières) avec mini-graphiques d'historique — indépendant des éditions.
+  **Cliquez sur une carte** pour ouvrir le graphique détaillé sur un mois (courbe,
+  zone colorée, min/max, dates, source).
 - **Fil marchés & monde** : liste des derniers titres, source et ancienneté, sans synthèse.
   Des **onglets de catégorie** (Éco / Marchés / Géopolitique / Monde) filtrent le fil côté
   client ; chaque titre est classé automatiquement par mots-clés (FR + EN) à l'arrivée.
@@ -133,6 +136,17 @@ WantedBy=multi-user.target
   converties en heure de Paris, pastilles d'impact (rouge = fort, orange = moyen,
   gris = faible), consensus (prévision/valeur précédente) au survol. Actualisé avec le
   fil toutes les 20 minutes ; un échec du calendrier n'affecte jamais le reste.
+- **Carte de l'actualité** : dans chaque édition, carte du monde stylisée dont les
+  zones se colorent selon le nombre d'informations par région (infographie SVG locale,
+  légende par zone, disque marquant la France).
+- **Vue terminal** : bouton « 🖥 Vue terminal » en haut à droite — affichage plein
+  écran façon salle de marché (colonne latérale masquée, ruban + marchés + fil +
+  calendrier en grille dense). L'état est mémorisé d'une visite à l'autre.
+- **Mode secours sans IA** : si le moteur de synthèse (Ollama/Mistral) est en échec,
+  l'édition du jour est quand même produite en mode « extraction » — les titres et
+  résumés sont repris mot pour mot des dépêches sources (zéro invention), avec une
+  note explicative. Le reste du terminal (ruban, marchés, calendrier) fonctionne
+  toujours sans LLM.
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).

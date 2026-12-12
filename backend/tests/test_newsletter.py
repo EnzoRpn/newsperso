@@ -64,6 +64,7 @@ def test_load_config_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         "NEWS_FEEDS",
         "ENV_FILE",
         "DATA_DIR",
+        "LLM_FALLBACK",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("ENV_FILE", "/nonexistent/.env")
@@ -72,6 +73,7 @@ def test_load_config_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert config.ollama_model == "mistral"
     assert config.hour == 7
     assert config.max_items == 10
+    assert config.llm_fallback is True
     assert len(config.feeds) == 18
 
 
@@ -81,10 +83,12 @@ def test_load_config_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEWSLETTER_HOUR", "19")
     monkeypatch.setenv("MAX_ITEMS", "42")
     monkeypatch.setenv("NEWS_FEEDS", "https://x.example/rss|X")
+    monkeypatch.setenv("LLM_FALLBACK", "false")
     config = load_config()
     assert config.provider == "mistral"
     assert config.hour == 19
     assert config.max_items == 20
+    assert config.llm_fallback is False
     assert config.feeds == (("https://x.example/rss", "X"),)
 
 
@@ -312,3 +316,116 @@ def test_post_process_normalizes_region() -> None:
     digest.items[0].region = "Europe de l'Est"
     post_process(digest, feed_items)
     assert digest.items[0].region == "Europe"
+
+
+async def test_generate_edition_falls_back_without_llm(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.llm import LLMError
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde",
+            title="La BCE relève ses taux directeurs",
+            url="https://example.com/bce",
+            summary=(
+                "La BCE a relevé ses taux de 25 points de base. La lutte contre "
+                "l'inflation se poursuit, et les marchés attendent la suite."
+            ),
+        ),
+        FeedItem(
+            source="BBC News",
+            title="Cessez-le-feu : les pourparlers reprennent à Genève",
+            url="https://example.com/ceasefire",
+            summary="Les négociateurs se retrouvent à Genève. La guerre a déplacé des millions de personnes.",
+        ),
+        FeedItem(
+            source="The Guardian",
+            title="Une journée calme dans le port de Sydney",
+            url="https://example.com/sydney",
+            summary="",
+        ),
+    ]
+    monkeypatch.setattr(
+        "app.newsletter.fetch_feeds", AsyncMock(return_value=feed_items)
+    )
+    monkeypatch.setattr(
+        "app.newsletter.summarize",
+        AsyncMock(side_effect=LLMError("token repeat limit reached")),
+    )
+    monkeypatch.setattr("app.newsletter.fetch_indicators", AsyncMock(return_value=[]))
+
+    config = Config(data_dir=tmp_path)
+    init_db(config.db_path)
+    edition = await generate_edition(config)
+
+    assert edition["provider"] == "local"
+    assert "sans IA" in edition["model"]
+    assert len(edition["items"]) == 3
+    assert edition["items"][0]["source_url"] == "https://example.com/bce"
+    assert edition["items"][0]["title"] == "La BCE relève ses taux directeurs"
+    assert edition["items"][1]["topic"] == "Conflits & sécurité"
+    assert {item["source_url"] for item in edition["items"]} <= {
+        feed.url for feed in feed_items
+    }
+    assert "Pour comprendre" in edition["markdown"]
+    assert "sans IA" in edition["markdown"]
+
+
+async def test_generate_edition_raises_when_fallback_disabled(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.llm import LLMError
+
+    feed_items = [
+        FeedItem(
+            source="A", title="Titre", url="https://example.com/1", summary="Résumé."
+        )
+    ]
+    monkeypatch.setattr(
+        "app.newsletter.fetch_feeds", AsyncMock(return_value=feed_items)
+    )
+    monkeypatch.setattr(
+        "app.newsletter.summarize", AsyncMock(side_effect=LLMError("boom"))
+    )
+    config = Config(data_dir=tmp_path, llm_fallback=False)
+    init_db(config.db_path)
+    with pytest.raises(LLMError):
+        await generate_edition(config)
+
+
+def test_fallback_digest_skips_recent_headlines(tmp_path) -> None:
+    from app.newsletter import _fallback_digest
+
+    items = [
+        FeedItem(
+            source="A",
+            title="BCE : tensions sur les taux",
+            url="https://example.com/bce",
+            summary="La BCE signale des tensions.",
+        )
+    ]
+    with pytest.raises(RuntimeError):
+        _fallback_digest(items, 10, ["BCE : tensions sur les taux"], "9 décembre 2025")
+    digest = _fallback_digest(items, 10, [], "9 décembre 2025")
+    assert len(digest.items) == 1
+    assert "9 décembre 2025" in digest.headline
+    assert digest.essential == ["BCE : tensions sur les taux"]
+    assert "invent" in digest.explain_body
+
+
+def test_fallback_digest_caps_per_region() -> None:
+    from app.newsletter import _fallback_digest
+
+    items = [
+        FeedItem(
+            source="A",
+            title=f"Le Japon annonce une mesure économique numéro {index}",
+            url=f"https://example.com/{index}",
+            summary=f"Détail de la mesure {index}.",
+        )
+        for index in range(6)
+    ]
+    digest = _fallback_digest(items, 10, [], "9 décembre 2025")
+    assert len(digest.items) <= 4  # plafond par zone (max_items / 3, au moins 2)
+    assert all(item.region == "Asie" for item in digest.items)

@@ -835,3 +835,159 @@ html, body {
   margin-top: 0.25rem;
   opacity: 0.9;
 }
+
+/* ---------- Grand graphique détaillé ---------- */
+
+.indicator-card {
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.indicator-card:hover { border-color: var(--accent); }
+.indicator-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.chart-detail {
+  background: var(--bg-card);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  margin-bottom: 0.4rem;
+}
+.chart-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.chart-kind {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+}
+.chart-meta {
+  flex: 1;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+}
+.chart-close {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.55rem;
+}
+.chart-close:hover { border-color: var(--danger); color: var(--danger); }
+.bigchart {
+  width: 100%;
+  height: 200px;
+  display: block;
+}
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.3rem;
+}
+
+/* ---------- Carte du monde de l'actualité ---------- */
+
+.worldmap {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.2rem;
+}
+.map-wrap {
+  display: flex;
+  gap: 1.2rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.worldmap-svg {
+  flex: 1 1 340px;
+  min-width: 280px;
+  max-width: 560px;
+  height: auto;
+}
+.map-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.map-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  flex-shrink: 0;
+}
+.map-dot.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.map-count {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Mode terminal plein écran ---------- */
+
+body.terminal-mode {
+  background: #090c10;
+  font-size: 14px;
+}
+body.terminal-mode .sidebar,
+body.terminal-mode .banner,
+body.terminal-mode .brand-sub,
+body.terminal-mode .edition-header .expand-hint { display: none !important; }
+body.terminal-mode .topbar {
+  background: #090c10;
+  border-bottom-color: #1d2634;
+}
+body.terminal-mode .layout { display: block; }
+body.terminal-mode #content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding: 1rem 1.2rem 2rem;
+  align-items: start;
+}
+body.terminal-mode #tape,
+body.terminal-mode #empty-state,
+body.terminal-mode #edition,
+body.terminal-mode #calendar-panel { grid-column: 1 / -1; }
+body.terminal-mode .tape-list,
+body.terminal-mode .indicators { margin-bottom: 0; }
+body.terminal-mode .edition { padding: 0 0.4rem; }
+body.terminal-mode .tape-entries a { font-size: 0.8rem; padding: 0.4rem 0.2rem; }
+body.terminal-mode .region-tabs { margin: 0.6rem 0; }
+
+@media (max-width: 980px) {
+  body.terminal-mode #content { grid-template-columns: 1fr; }
+}

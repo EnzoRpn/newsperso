@@ -100,6 +100,7 @@ class Config:
     timezone: str = "Europe/Paris"
     generate_on_startup: bool = True
     tape_on_startup: bool = True
+    llm_fallback: bool = True
     feeds: tuple[tuple[str, str], ...] = DEFAULT_FEEDS
 
     @property
@@ -134,6 +135,8 @@ def load_config() -> Config:
         generate_on_startup=os.environ.get("GENERATE_ON_STARTUP", "true").lower()
         in {"1", "true", "yes"},
         tape_on_startup=os.environ.get("TAPE_ON_STARTUP", "true").lower()
+        in {"1", "true", "yes"},
+        llm_fallback=os.environ.get("LLM_FALLBACK", "true").lower()
         in {"1", "true", "yes"},
         feeds=feeds,
     )

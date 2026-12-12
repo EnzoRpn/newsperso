@@ -13,7 +13,7 @@ import httpx
 from .config import REGIONS, TOPICS, Config
 from .database import get_edition, recent_headlines, save_edition, today_key
 from .feeds import FeedItem, fetch_feeds
-from .llm import Digest, DigestItem, summarize
+from .llm import Digest, DigestItem, LLMAuthError, LLMError, summarize
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
 
 logger = logging.getLogger("newsperso.newsletter")
@@ -246,6 +246,125 @@ def render_markdown(date_label: str, digest: Digest) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+FALLBACK_SUMMARY_MAX = 320
+FALLBACK_TITLE_SIMILARITY = 0.82
+
+
+def _fallback_summary(item: FeedItem) -> str:
+    """Extrait 1 à 2 phrases factuelles de la dépêche (aucune invention)."""
+    text = _clean_excerpt(item.summary)
+    if not text:
+        return item.title
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    kept: list[str] = []
+    length = 0
+    for sentence in sentences:
+        if not sentence:
+            continue
+        kept.append(sentence)
+        length += len(sentence)
+        if length >= 120 or len(kept) == 2:
+            break
+    summary = " ".join(kept)
+    if len(summary) > FALLBACK_SUMMARY_MAX:
+        summary = summary[:FALLBACK_SUMMARY_MAX].rsplit(" ", 1)[0] + " …"
+    return summary
+
+
+def _guess_region(item: FeedItem) -> str:
+    text = f"{item.title} {item.summary}".lower()
+    for needle, canonical in REGION_ALIASES.items():
+        if re.search(rf"\b{re.escape(needle)}\b", text):
+            return canonical
+    return "Monde"
+
+
+def _guess_topic(item: FeedItem, topics: tuple[str, ...] = TOPICS) -> str:
+    text = f"{item.title} {item.summary}".lower()
+    best, best_length = "", 0
+    for needle, canonical in TOPIC_ALIASES.items():
+        if canonical in topics and needle in text and len(needle) > best_length:
+            best, best_length = canonical, len(needle)
+    return best or "Autre"
+
+
+def _is_repeat(title: str, headlines: list[str]) -> bool:
+    folded = title.strip().lower()
+    for headline in headlines:
+        if folded == headline.strip().lower():
+            return True
+        if SequenceMatcher(None, folded, headline.strip().lower()).ratio() >= (
+            FALLBACK_TITLE_SIMILARITY
+        ):
+            return True
+    return False
+
+
+def _fallback_digest(
+    feed_items: list[FeedItem],
+    max_items: int,
+    headlines: list[str],
+    date_label: str,
+) -> Digest:
+    """Édition de secours 100 % locale : dépêches réelles, zéro invention.
+
+    Utilisée quand le moteur de synthèse (Ollama/Mistral) est indisponible :
+    les titres et résumés proviennent mot pour mot des dépêches collectées.
+    """
+    max_per_region = max(2, round(max_items / 3))
+    counts: dict[str, int] = {}
+    items: list[DigestItem] = []
+    # Deux passes : d'abord les dépêches avec résumé (plus riches), puis le reste.
+    ordered = [item for item in feed_items if item.summary] + [
+        item for item in feed_items if not item.summary
+    ]
+    for feed in ordered:
+        if len(items) >= max_items:
+            break
+        if not feed.title or not feed.url:
+            continue
+        if _is_repeat(feed.title, headlines):
+            continue
+        region = _guess_region(feed)
+        if counts.get(region, 0) >= max_per_region:
+            continue
+        items.append(
+            DigestItem(
+                topic=_guess_topic(feed),
+                region=region,
+                title=feed.title,
+                summary=_fallback_summary(feed),
+                source_name=feed.source,
+                source_url=feed.url,
+            )
+        )
+        counts[region] = counts.get(region, 0) + 1
+    if not items:
+        raise RuntimeError(
+            "aucune dépêche exploitable pour l'édition de secours (titres vides)"
+        )
+    essential = [item.title for item in items[:3]]
+    return Digest(
+        headline=(
+            f"Les informations à retenir ce {date_label} — sélection extraite "
+            "des dépêches sources"
+        ),
+        essential=essential,
+        items=items,
+        explain_title="Une édition sans synthèse IA, mais sans invention",
+        explain_body=(
+            "Le moteur de synthèse n'est pas disponible : cette édition est "
+            "constituée directement à partir des dépêches publiées par les "
+            "rédactions suivies. Chaque titre et chaque résumé sont repris "
+            "tels quels des sources d'origine — rien n'est reformulé ni "
+            "inventé — et chaque information renvoie vers l'article complet. "
+            "La synthèse rédigée reviendra dès que le moteur sera de nouveau "
+            "opérationnel ; en attendant, le fil continu, les marchés et le "
+            "calendrier économique restent alimentés normalement."
+        ),
+    )
+
+
 async def generate_edition(config: Config) -> dict:
     """Cycle complet ; renvoie l'édition enregistrée (dict API)."""
     logger.info("génération d'une édition (%s)", config.provider)
@@ -255,6 +374,8 @@ async def generate_edition(config: Config) -> dict:
             "aucune dépêche récupérée : tous les flux sont indisponibles"
         )
 
+    now = datetime.now(ZoneInfo(config.timezone))
+    date_label = format_french_date(now)
     prompt_lines = [item.as_prompt_line() for item in feed_items]
     headlines = (
         recent_headlines(
@@ -263,17 +384,28 @@ async def generate_edition(config: Config) -> dict:
         if config.dedupe_days > 0
         else []
     )
-    digest = await summarize(
-        prompt_lines,
-        config.max_items,
-        provider=config.provider,
-        ollama_url=config.ollama_url,
-        ollama_model=config.ollama_model,
-        mistral_api_key=config.mistral_api_key,
-        mistral_model=config.mistral_model,
-        recent_headlines=headlines,
-        topics=config.topics,
-    )
+    fallback_used = False
+    try:
+        digest = await summarize(
+            prompt_lines,
+            config.max_items,
+            provider=config.provider,
+            ollama_url=config.ollama_url,
+            ollama_model=config.ollama_model,
+            mistral_api_key=config.mistral_api_key,
+            mistral_model=config.mistral_model,
+            recent_headlines=headlines,
+            topics=config.topics,
+        )
+    except (LLMError, LLMAuthError, httpx.HTTPError) as error:
+        if not config.llm_fallback:
+            raise
+        fallback_used = True
+        logger.warning(
+            "synthèse LLM impossible (%s) : édition extraite localement (sans IA)",
+            error,
+        )
+        digest = _fallback_digest(feed_items, config.max_items, headlines, date_label)
     digest = post_process(digest, feed_items, config.topics)
     source_summaries = {
         item.url: _clean_excerpt(item.summary)
@@ -285,17 +417,25 @@ async def generate_edition(config: Config) -> dict:
     ) as client:
         indicators = await fetch_indicators(client)
 
-    now = datetime.now(ZoneInfo(config.timezone))
-    date_label = format_french_date(now)
-    markdown = render_markdown(date_label, digest)
-    model = (
-        config.mistral_model if config.provider == "mistral" else config.ollama_model
-    )
+    if fallback_used:
+        markdown = render_markdown(date_label, digest).replace(
+            "synthèse automatique",
+            "sélection automatique sans IA (moteur de synthèse indisponible)",
+        )
+        provider, model = "local", "extraction de dépêches (sans IA)"
+    else:
+        markdown = render_markdown(date_label, digest)
+        model = (
+            config.mistral_model
+            if config.provider == "mistral"
+            else config.ollama_model
+        )
+        provider = config.provider
     edition_id = save_edition(
         config.db_path,
         digest,
         markdown,
-        config.provider,
+        provider,
         model,
         config.timezone,
         source_summaries=source_summaries,

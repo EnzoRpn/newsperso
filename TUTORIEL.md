@@ -191,6 +191,35 @@ systemctl status newsperso
 
 ---
 
+## La synthèse : Ollama, Mistral, ou sans IA
+
+Trois moteurs de rédaction sont possibles pour l'édition quotidienne :
+
+1. **Ollama (100 % local)** — réglage par défaut. Si le modèle boucle ou échoue
+   systématiquement, préférez `llama3.2:3b` à `qwen2.5:3b` :
+   ```bash
+   sudo docker exec -it newsperso-ollama-1 ollama pull llama3.2:3b
+   echo 'OLLAMA_MODEL=llama3.2:3b' | sudo tee -a .env
+   sudo docker compose up -d
+   ```
+2. **Mistral (clé gratuite)** — qualité de rédaction nettement supérieure, sans
+   GPU : créez une clé sur [console.mistral.ai](https://console.mistral.ai)
+   (offre gratuite « La Plateforme »), puis :
+   ```bash
+   echo 'LLM_PROVIDER=mistral' | sudo tee -a .env
+   echo 'MISTRAL_API_KEY=votre-cle' | sudo tee -a .env
+   sudo docker compose up -d
+   ```
+3. **Sans IA (secours automatique)** — activé par défaut (`LLM_FALLBACK=true`) :
+   si le moteur choisi échoue, l'édition est produite quand même en mode
+   « extraction » : titres et résumés repris mot pour mot des dépêches sources,
+   rien d'inventé, sources cliquables. Pour désactiver : `LLM_FALLBACK=false`.
+
+Dans tous les cas, le **terminal** (ruban, marchés en direct, calendrier
+économique, fil catégorisé) fonctionne sans aucun LLM.
+
+## Dépannage
+
 ## Dépannage rapide
 
 | Symptôme | Cause probable | Solution |
