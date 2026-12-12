@@ -457,9 +457,13 @@ async def test_fetch_agenda_filters_and_sorts(
 
     zone = ZoneInfo("Europe/Paris")
     now = datetime.now(zone)
+    # Offsets calculés relativement à l'heure d'exécution (le test peut
+    # tourner près de minuit : now+3h tombe alors « demain »).
+    cpi_when = now + timedelta(hours=3)
+    rba_when = now + timedelta(days=1, hours=2)
     events = [
-        _event("CPI US", now + timedelta(hours=3), "High"),
-        _event("Cash Rate RBA", now + timedelta(days=1, hours=2), "Medium", "AUD"),
+        _event("CPI US", cpi_when, "High"),
+        _event("Cash Rate RBA", rba_when, "Medium", "AUD"),
         _event("Low impact", now + timedelta(hours=1), "Low"),
         _event("Trop loin", now + timedelta(days=3), "High"),
         _event("Sans date", None, "High"),
@@ -469,8 +473,8 @@ async def test_fetch_agenda_filters_and_sorts(
     agenda = await fetch_agenda("Europe/Paris")
 
     assert [row["title"] for row in agenda] == ["CPI US", "Cash Rate RBA"]
-    assert agenda[0]["day_offset"] == 0
-    assert agenda[1]["day_offset"] == 1
+    assert agenda[0]["day_offset"] == (cpi_when.date() - now.date()).days
+    assert agenda[1]["day_offset"] == (rba_when.date() - now.date()).days
     assert datetime.fromisoformat(agenda[0]["when"]).tzinfo is not None
 
 

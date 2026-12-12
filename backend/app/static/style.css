@@ -407,6 +407,11 @@ html, body {
   letter-spacing: 0.08em;
   color: var(--danger);
 }
+.errors-panel .panel-hint {
+  margin: 0 0 0.6rem;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
 .errors-panel ul {
   list-style: none;
   margin: 0;
@@ -430,6 +435,23 @@ html, body {
   color: var(--danger);
   margin-bottom: 0.2rem;
   font-variant-numeric: tabular-nums;
+}
+.errors-panel .error-code {
+  display: inline-block;
+  margin-bottom: 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--danger);
+  background: rgba(232, 104, 75, 0.14);
+  border: 1px solid rgba(232, 104, 75, 0.4);
+  border-radius: 6px;
+  padding: 0.06rem 0.45rem;
+  cursor: copy;
+}
+.errors-panel .error-code:hover {
+  background: rgba(232, 104, 75, 0.25);
 }
 .errors-panel .error-message {
   display: block;

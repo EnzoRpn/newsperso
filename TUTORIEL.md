@@ -253,6 +253,20 @@ sudo docker compose up -d
 
 ## Dépannage rapide
 
+Chaque erreur du panneau rouge porte un **code court** (ex. `HTTP-502`,
+`LLM-ERR`, `NET-TIMEOUT`, `NET-UNREACH`, `DB-ERR`, `RUNTIME`). Cliquez sur
+le code dans le panneau pour le copier, puis transmettez-le tel quel :
+
+| Code | Signification | Piste |
+| --- | --- | --- |
+| `HTTP-4xx/5xx` | un serveur distant a répondu une erreur HTTP | voir le message à côté (quel site) ; 5xx = le site a un problème, réessayez plus tard |
+| `NET-UNREACH` | connexion impossible (refusée/DNS) | vérifiez Internet ou l'URL (`OLLAMA_URL`) |
+| `NET-TIMEOUT` | délai dépassé | site lent ; réessayez |
+| `LLM-ERR` | le moteur de synthèse a échoué (ex. boucle de tokens) | changez de modèle ou laissez le mode secours |
+| `LLM-AUTH` | clé API refusée | vérifiez `MISTRAL_API_KEY` |
+| `DB-ERR` | erreur de base de données | vérifiez les permissions sur `data/newsperso.db` |
+| `RUNTIME` | erreur applicative (ex. aucun flux exploitable) | voir le message détaillé |
+
 | Symptôme | Cause probable | Solution |
 | --- | --- | --- |
 | Port 8420 occupé | autre service | changez `PORT` (bare-metal) ou le mappage `8420:8420` du compose |

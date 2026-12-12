@@ -156,6 +156,7 @@ WantedBy=multi-user.target
 - **Notifications ntfy** (optionnel, gratuit, auto-hébergeable) : notification téléphone si l'édition du jour échoue, et 30 minutes (réglable) avant une échéance économique majeure. Désactivé par défaut — configurez `NTFY_URL`.
 - **Recherche dans le fil** : champ de recherche au-dessus du fil marchés & monde (titre ou source, filtre instantané côté client).
 - **Rétention** : avec `RETENTION_DAYS=90` par exemple, les éditions de plus de 90 jours sont purgées chaque nuit à 4 h 30 (0 = tout conserver).
+- **Journal des erreurs avec code** : les 5 dernières erreurs apparaissent dans le panneau rouge, chacune accompagnée d'un **code court** (`HTTP-502`, `LLM-ERR`, `NET-TIMEOUT`, `DB-ERR`…) — **cliquez sur le code pour le copier** et le transmettre facilement pour diagnostic.
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).

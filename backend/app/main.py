@@ -34,6 +34,7 @@ from .database import (
     today_key,
     update_item_article,
 )
+from .errors import describe_error
 from .events import CALENDAR_TIMEOUT, fetch_calendar
 from .llm import develop_article
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
@@ -127,7 +128,12 @@ async def _run_generation() -> dict:
             status["last_error"] = str(error)
             logger.error("échec de génération : %s", error)
             try:
-                record_error(config.db_path, str(error), config.timezone)
+                record_error(
+                    config.db_path,
+                    str(error),
+                    config.timezone,
+                    code=describe_error(error),
+                )
             except sqlite3.Error:
                 pass
             try:
@@ -411,7 +417,12 @@ async def api_item_article(item_id: int) -> dict:
         status["last_error"] = str(error)
         logger.error("échec de rédaction détaillée : %s", error)
         try:
-            record_error(config.db_path, f"Article détaillé : {error}", config.timezone)
+            record_error(
+                config.db_path,
+                f"Article détaillé : {error}",
+                config.timezone,
+                code=describe_error(error),
+            )
         except sqlite3.Error:
             pass
         raise HTTPException(status_code=502, detail=str(error)) from error

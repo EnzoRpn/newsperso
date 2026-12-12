@@ -159,10 +159,27 @@ async function refreshErrors() {
       (entry) => `
       <li>
         <span class="error-date">${esc(entry.created_at.replace("T", " "))}</span>
+        ${entry.code ? `<button class="error-code" type="button" data-code="${esc(entry.code)}" title="Cliquez pour copier le code d'erreur">${esc(entry.code)}</button>` : ""}
         <span class="error-message" title="${esc(entry.message)}">${esc(entry.message)}</span>
       </li>`
     )
     .join("");
+  list.querySelectorAll(".error-code").forEach((button) => {
+    button.addEventListener("click", () => {
+      const code = button.dataset.code || "";
+      const done = () => {
+        button.textContent = "copié ✓";
+        setTimeout(() => {
+          button.textContent = code;
+        }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(done).catch(() => {});
+      } else {
+        done();
+      }
+    });
+  });
 }
 
 /* ---------- Éditions ---------- */

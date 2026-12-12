@@ -50,9 +50,14 @@ ERROR_SCHEMA = """
 CREATE TABLE IF NOT EXISTS error_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
-    message TEXT NOT NULL
+    message TEXT NOT NULL,
+    code TEXT NOT NULL DEFAULT ''
 );
 """
+
+ERROR_COLUMNS_MIGRATIONS = (
+    "ALTER TABLE error_log ADD COLUMN code TEXT NOT NULL DEFAULT ''",
+)
 
 ERROR_LOG_SIZE = 5
 
@@ -122,6 +127,7 @@ def init_db(db_path: Path) -> None:
                 ITEM_COLUMNS_MIGRATIONS
                 + EDITION_COLUMNS_MIGRATIONS
                 + TAPE_COLUMNS_MIGRATIONS
+                + ERROR_COLUMNS_MIGRATIONS
             ):
                 try:
                     connection.execute(statement)
@@ -518,13 +524,14 @@ def record_error(
     message: str,
     timezone: str = "Europe/Paris",
     keep: int = ERROR_LOG_SIZE,
+    code: str = "",
 ) -> None:
     """Enregistre un rapport d'erreur ; seuls les plus récents sont conservés."""
     created_at = datetime.now(ZoneInfo(timezone)).isoformat(timespec="seconds")
     with _writer(db_path) as connection:
         connection.execute(
-            "INSERT INTO error_log (created_at, message) VALUES (?, ?)",
-            (created_at, message),
+            "INSERT INTO error_log (created_at, message, code) VALUES (?, ?, ?)",
+            (created_at, message, code),
         )
         connection.execute(
             """DELETE FROM error_log WHERE id NOT IN
@@ -538,7 +545,7 @@ def recent_errors(db_path: Path, limit: int = ERROR_LOG_SIZE) -> list[dict]:
     connection = connect(db_path)
     try:
         rows = connection.execute(
-            "SELECT id, created_at, message FROM error_log ORDER BY id DESC LIMIT ?",
+            "SELECT id, created_at, message, code FROM error_log ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return [dict(row) for row in rows]

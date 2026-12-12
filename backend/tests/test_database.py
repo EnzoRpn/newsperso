@@ -226,6 +226,34 @@ def test_init_db_migrates_items_columns(tmp_path) -> None:
         assert statement.split()[5] in columns
 
 
+def test_error_log_migration_adds_code_column(tmp_path) -> None:
+    import sqlite3
+
+    from app.database import init_db, recent_errors, record_error
+
+    db = tmp_path / "test.db"
+    connection = sqlite3.connect(db)
+    connection.execute(
+        """CREATE TABLE error_log (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               created_at TEXT NOT NULL,
+               message TEXT NOT NULL
+           )"""
+    )
+    connection.execute(
+        "INSERT INTO error_log (created_at, message) VALUES ('2026-01-01T00:00:00', 'ancienne erreur')"
+    )
+    connection.commit()
+    connection.close()
+
+    init_db(db)
+    record_error(db, "nouvelle erreur", code="NET-TIMEOUT")
+
+    errors = recent_errors(db)
+    assert errors[0]["code"] == "NET-TIMEOUT"
+    assert errors[-1]["code"] == ""  # erreur antérieure à la migration
+
+
 def test_save_edition_stores_source_summary(tmp_path) -> None:
     from app.database import get_edition, get_item
 
