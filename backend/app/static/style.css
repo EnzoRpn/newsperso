@@ -7,7 +7,7 @@
   --border: #263041;
   --text: #e8ecf3;
   --text-muted: #93a0b4;
-  --text-faint: #5c6a80;
+  --text-faint: #7d8ca4; /* AA 4,75:1 sur le pire fond sombre (ancien #5c6a80 : 2,95:1) */
   --accent: #e8b04b;
   --accent-soft: rgba(232, 176, 75, 0.12);
   --link: #7db4e8;
@@ -543,7 +543,7 @@ a.btn-ghost {
 }
 .region-badge {
   display: inline-block;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   border: 1px solid var(--border);
@@ -631,7 +631,7 @@ a.btn-ghost {
   padding: 0.6rem 0.8rem;
 }
 .indicator-kind {
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-faint);
@@ -722,7 +722,7 @@ a.btn-ghost {
 .tape-item:hover { color: var(--link); }
 .tape-source {
   color: var(--accent);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   flex-shrink: 0;
@@ -793,7 +793,7 @@ a.btn-ghost {
 }
 .tape-entries .tape-x {
   flex-shrink: 0;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--accent);
   border: 1px solid rgba(232, 176, 75, 0.5);
@@ -997,7 +997,7 @@ body.terminal-mode #agenda-today { grid-column: 1 / -1; }
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
   margin-top: 0.3rem;
@@ -1081,7 +1081,9 @@ body.terminal-mode #content {
 body.terminal-mode #tape,
 body.terminal-mode #empty-state,
 body.terminal-mode #edition,
-body.terminal-mode #calendar-panel { grid-column: 1 / -1; }
+body.terminal-mode #calendar-panel,
+body.terminal-mode #indicators-live,
+body.terminal-mode #tape-list { grid-column: 1 / -1; }
 body.terminal-mode .tape-list,
 body.terminal-mode .indicators { margin-bottom: 0; }
 body.terminal-mode .edition { padding: 0 0.4rem; }
@@ -1141,7 +1143,7 @@ body.terminal-mode .region-tabs { margin: 0.6rem 0; }
   position: absolute;
   bottom: -1.35rem;
   transform: translateX(-50%);
-  font-size: 0.66rem;
+  font-size: 0.72rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -1180,7 +1182,7 @@ body.terminal-mode .region-tabs { margin: 0.6rem 0; }
 }
 .tl-legend {
   margin: 1.6rem 0 0;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--text-faint);
 }
 .tl-legend .tl-dot {
@@ -1393,7 +1395,7 @@ body.paper-mode {
   --border: #d9cfb8;
   --text: #2b2519;
   --text-muted: #6b6046;
-  --text-faint: #988c6e;
+  --text-faint: #6e644c; /* AA 5,06:1 sur le pire fond papier (ancien #988c6e : 2,88:1) */
   --accent: #8a5a1c;
   --accent-soft: rgba(138, 90, 28, 0.12);
   --link: #35597f;

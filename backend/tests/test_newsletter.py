@@ -458,9 +458,12 @@ async def test_fetch_agenda_filters_and_sorts(
     zone = ZoneInfo("Europe/Paris")
     now = datetime.now(zone)
     # Offsets calculés relativement à l'heure d'exécution (le test peut
-    # tourner près de minuit : now+3h tombe alors « demain »).
+    # tourner près de minuit : now+3h tombe alors « demain »). Pour l'échéance
+    # de demain, on fige midi : aucune heure d'exécution ne la repousse à J+2.
     cpi_when = now + timedelta(hours=3)
-    rba_when = now + timedelta(days=1, hours=2)
+    rba_when = (now + timedelta(days=1)).replace(
+        hour=12, minute=0, second=0, microsecond=0
+    )
     events = [
         _event("CPI US", cpi_when, "High"),
         _event("Cash Rate RBA", rba_when, "Medium", "AUD"),

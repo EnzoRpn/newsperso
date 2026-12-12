@@ -617,9 +617,17 @@ function renderAgendaToday(events) {
     agendaInterval = null;
   }
   const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
-  const todayEvents = (events || []).filter(
-    (event) => event.datetime_iso && parisDayKey(event.datetime_iso) === today
-  );
+  // Fenêtre glissante : les échéances du jour restent affichées même passées,
+  // et une échéance imminente après minuit (ex. 00 h 30 alors qu'il est 22 h 30)
+  // ne doit jamais disparaître du bandeau ni du compte à rebours.
+  const nowMs = Date.now();
+  const horizonMs = nowMs + 24 * 3600 * 1000;
+  const todayEvents = (events || []).filter((event) => {
+    if (!event.datetime_iso) return false;
+    const when = new Date(event.datetime_iso);
+    if (isNaN(when) || when.getTime() > horizonMs) return false;
+    return when.getTime() >= nowMs || parisDayKey(event.datetime_iso) === today;
+  });
   if (!todayEvents.length) {
     zone.classList.add("hidden");
     zone.innerHTML = "";
