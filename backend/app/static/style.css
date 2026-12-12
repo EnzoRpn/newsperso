@@ -316,6 +316,12 @@ html, body {
   cursor: pointer;
   transition: border-color 0.12s ease, color 0.12s ease;
 }
+/* le lien « Ouvrir en PDF » du footer utilise la même pilule que les boutons */
+a.btn-ghost {
+  display: inline-block;
+  text-decoration: none;
+  line-height: 1.4;
+}
 .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ---------- État vide ---------- */

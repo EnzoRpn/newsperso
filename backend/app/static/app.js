@@ -925,7 +925,10 @@ function renderEdition(edition) {
     <footer class="edition-footer">
       <span>Généré via ${esc(edition.provider)} · ${esc(edition.model)}</span>
       <span class="footer-actions">
-        <button class="btn-ghost" type="button" data-print="${edition.id}" title="Ouvre la version imprimable dans un nouvel onglet (PDF via Ctrl+P → « Enregistrer au format PDF »)">🖨 Ouvrir en PDF</button>
+        <!-- vrai lien target=_blank : les navigateurs ne bloquent jamais une
+             navigation déclenchée par un clic utilisateur (un window.open avec
+             chaîne de features peut être traité en pop-up et bloqué) -->
+        <a class="btn-ghost" href="/api/editions/${edition.id}/print" target="_blank" rel="noopener" title="Ouvre la version imprimable dans un nouvel onglet (PDF via Ctrl+P → « Enregistrer au format PDF »)">🖨 Ouvrir en PDF</a>
         <a href="/api/editions/${edition.id}/export.md" download>
           <button class="btn-ghost">Exporter en Markdown</button>
         </a>
@@ -949,9 +952,6 @@ function renderEdition(edition) {
   });
   container.querySelectorAll(".btn-listen").forEach((el) => {
     el.addEventListener("click", () => toggleBriefing(edition));
-  });
-  container.querySelectorAll("[data-print]").forEach((el) => {
-    el.addEventListener("click", () => openEditionPrint(Number(el.dataset.print)));
   });
   loadEditionDiff(edition);
 }
@@ -1047,7 +1047,15 @@ function attachFocusButton(detail, item) {
 }
 
 function openEditionPrint(editionId) {
-  window.open(`/api/editions/${editionId}/print`, "_blank", "noopener");
+  const opened = window.open(`/api/editions/${editionId}/print`, "_blank", "noopener");
+  if (!opened) {
+    showBanner(
+      "Le navigateur a bloqué l’ouverture de l’onglet PDF. Autorisez les pop-ups pour ce site, ou ouvrez " +
+        `/api/editions/${editionId}/print` +
+        " directement (Ctrl+L puis collez l’adresse).",
+      "error"
+    );
+  }
 }
 
 /* ---------- Pop-up de rapport d'erreur copiable ---------- */
