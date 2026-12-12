@@ -81,6 +81,22 @@ def test_parse_events_converts_to_paris_time() -> None:
     assert events[1]["datetime_iso"] == "2026-12-10T17:00:00+01:00"
 
 
+def test_parse_events_tolerates_spaced_ampm() -> None:
+    """Le flux sert parfois « 12:29 pm » avec espace : l'horaire doit rester lisible."""
+    xml = (
+        '<?xml version="1.0" encoding="windows-1252"?><weeklyevents><event>'
+        "<title><![CDATA[CPI US]]></title><country><![CDATA[USD]]></country>"
+        "<date><![CDATA[12-09-2026]]></date><time><![CDATA[8:30 am]]></time>"
+        "<impact><![CDATA[High]]></impact><forecast><![CDATA[]]></forecast>"
+        "<previous><![CDATA[]]></previous><url><![CDATA[]]></url>"
+        "</event></weeklyevents>"
+    )
+    events = parse_events(xml.encode("windows-1252"))
+    assert len(events) == 1
+    assert events[0]["datetime_iso"] != ""
+    assert events[0]["time_label"] == "8:30 am"
+
+
 def test_parse_events_keeps_unparsed_schedules_last() -> None:
     events = parse_events(EVENTS_XML.encode("windows-1252"))
     holiday = next(event for event in events if event["impact"] == "Holiday")

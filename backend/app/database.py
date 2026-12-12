@@ -260,7 +260,7 @@ def save_edition(
                     json.dumps(agenda or [], ensure_ascii=False),
                 ),
             )
-            edition_id = int(cursor.lastrowid)
+            edition_id = int(cursor.lastrowid or 0)
         for position, item in enumerate(digest.items):
             connection.execute(
                 """INSERT INTO items
@@ -335,7 +335,10 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
         if row is None:
             return None
         edition = dict(row)
-        edition["essential"] = json.loads(edition["essential"])
+        try:
+            edition["essential"] = json.loads(edition["essential"])
+        except (json.JSONDecodeError, TypeError):
+            edition["essential"] = []
         try:
             edition["indicators"] = json.loads(edition.get("indicators") or "[]")
         except (json.JSONDecodeError, TypeError):

@@ -382,7 +382,7 @@ async def develop_article(
                 json_mode=False,
                 system=ARTICLE_SYSTEM_PROMPT,
                 num_predict=ARTICLE_NUM_PREDICT,
-                **settings,
+                **settings,  # type: ignore[arg-type]  # clés provider/model uniquement
             )
         except LLMError as error:
             logger.warning(

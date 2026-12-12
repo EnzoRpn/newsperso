@@ -29,7 +29,10 @@ const TOPIC_ALIASES = {
 function esc(value) {
   const div = document.createElement("div");
   div.textContent = value == null ? "" : String(value);
-  return div.innerHTML;
+  // textContent→innerHTML n'échappe ni " ni ' : or esc sert aussi dans des
+  // attributs (href, title…) alimentés par des flux externes. Sans cela, un
+  // titre contenant " onmouseover=… permettrait de sortir de l'attribut.
+  return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 function normalizeTopic(topic) {

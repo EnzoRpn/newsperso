@@ -501,4 +501,9 @@ async def generate_edition(config: Config) -> dict:
     logger.info(
         "édition %s enregistrée (id=%s)", today_key(config.timezone), edition_id
     )
-    return get_edition(config.db_path, edition_id)
+    edition = get_edition(config.db_path, edition_id)
+    if edition is None:  # ne devrait jamais arriver juste après l'INSERT
+        raise RuntimeError(
+            f"édition enregistrée mais illisible au retour (id={edition_id})"
+        )
+    return edition

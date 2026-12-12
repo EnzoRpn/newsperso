@@ -57,6 +57,26 @@ def test_save_list_get_roundtrip(tmp_path) -> None:
     assert edition["items"][0]["source_url"] == "https://example.com/bce"
 
 
+def test_get_edition_tolerates_corrupt_json(tmp_path) -> None:
+    """Un JSON essentiel/indicators corrompu ne doit pas casser la lecture."""
+    import sqlite3
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    edition_id = save_edition(db, _digest(), "# Markdown", "ollama", "mistral")
+    connection = sqlite3.connect(db)
+    connection.execute(
+        "UPDATE editions SET essential = '{corrompu', indicators = 'nope' WHERE id = ?",
+        (edition_id,),
+    )
+    connection.commit()
+    connection.close()
+
+    edition = get_edition(db, edition_id)
+    assert edition["essential"] == []
+    assert edition["indicators"] == []
+
+
 def test_same_day_edition_is_replaced(tmp_path) -> None:
     db = tmp_path / "test.db"
     init_db(db)

@@ -62,8 +62,9 @@ def _parse_when(date_raw: str, time_raw: str) -> tuple[str, str]:
         day = datetime.strptime(date_raw.strip(), "%m-%d-%Y")
     except ValueError:
         return "", label
+    # le flux sert parfois « 12:29 pm » (espace avant am/pm) : on le compacte
     try:
-        moment = datetime.strptime(label.lower(), "%I:%M%p")
+        moment = datetime.strptime(label.lower().replace(" ", ""), "%I:%M%p")
     except ValueError:
         return "", label
     local = day.replace(hour=moment.hour, minute=moment.minute, tzinfo=SOURCE_TIMEZONE)

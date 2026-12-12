@@ -7,7 +7,7 @@ import io
 import logging
 import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -159,6 +159,8 @@ async def _scheduled_generation() -> None:
         await _run_generation()
     except HTTPException:
         pass
+    except Exception as error:  # noqa: BLE001 - garde-fou tâche détachée
+        logger.error("génération en arrière-plan échouée : %s", error_text(error))
 
 
 STARTUP_GENERATION_ATTEMPTS = 3
@@ -292,8 +294,11 @@ async def lifespan(application: FastAPI):
     try:
         yield
     finally:
-        startup_task.cancel()
-        tape_task.cancel()
+        for task in (startup_task, tape_task):
+            task.cancel()
+            # attend l'arrêt effectif pour éviter tout « Task was destroyed »
+            with suppress(asyncio.CancelledError, Exception):
+                await task
         scheduler.shutdown(wait=False)
 
 
@@ -492,11 +497,19 @@ async def api_export(edition_id: int) -> PlainTextResponse:
     )
 
 
+# Tâches d'arrière-plan : asyncio ne conserve qu'une référence faible aux
+# tâches ; sans ce registre, une génération lancée par POST /api/generate
+# pourrait être ramassée par le GC en pleine exécution.
+_background_tasks: set[asyncio.Task] = set()
+
+
 @app.post("/api/generate")
 async def api_generate() -> dict:
     if generation_lock.locked():
         raise HTTPException(status_code=409, detail="Une génération est déjà en cours")
-    asyncio.create_task(_scheduled_generation())
+    task = asyncio.create_task(_scheduled_generation())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
     return {"started": True}
 
 
