@@ -1,6 +1,16 @@
-# newsperso 📰
+# newsperso 📰 — L'Observatoire du monde
 
 **Newsletter quotidienne d'actualité mondiale, 100 % locale, auto-hébergée sur votre PC Linux.**
+
+> **Refonte « L'Observatoire »** : interface en encre profonde posée sur une
+> **aurore animée** dont la teinte suit le soleil (aube dorée → jour bleu →
+> crépuscule violet → nuit indigo), voile stellaire, panneaux de verre,
+> horloge vivante à la seconde, chiffres de marchés qui « roulent » vers leur
+> valeur, sections qui se révèlent au défilement, scrollbar et sélection
+> personnalisées. Trois ambiances : **Observatoire** (sombre), **Terminal**
+> (salle de marché néon) et **Papier** (journal crème) — le tout 100 % local,
+> sans police ni ressource externe, et respectueux de
+> `prefers-reduced-motion`.
 
 Chaque matin (7 h Europe/Paris par défaut), newsperso :
 

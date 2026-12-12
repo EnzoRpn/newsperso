@@ -312,7 +312,7 @@ function indicatorCard(indicator) {
   return `<div class="indicator-card${chartSymbol === indicator.symbol ? " selected" : ""}" data-symbol="${esc(indicator.symbol)}" title="Cliquer pour afficher le graphique détaillé">
     <span class="indicator-kind">${esc(indicator.kind)}</span>
     <span class="indicator-label" title="${esc(indicator.label)} · source : ${esc(indicator.source || "")}">${esc(indicator.label)}</span>
-    <span class="indicator-value">${formatIndicatorValue(indicator)}</span>
+    <span class="indicator-value" data-count="${indicator.value ?? ""}" data-kind="${esc(indicator.kind || "")}">${formatIndicatorValue(indicator)}</span>
     ${change}
     ${sparkline(indicator.history)}
   </div>`;
@@ -455,6 +455,7 @@ function renderLiveIndicators(indicators) {
     </div>
     ${selected ? chartDetailHtml(selected) : ""}
     ${indicatorsGrid(indicators)}`;
+  animateIndicatorValues(zone);
   zone.querySelectorAll(".indicator-card").forEach((el) => {
     el.addEventListener("click", () => {
       chartSymbol = chartSymbol === el.dataset.symbol ? null : el.dataset.symbol;
@@ -1700,3 +1701,82 @@ document.addEventListener("keydown", (event) => {
 refreshStatus().then(refreshEditions).then(refreshErrors);
 refreshTerminal();
 setInterval(refreshTerminal, 60000);
+
+/* ═══════════ L'Observatoire : horloge, ambiance, animations ═══════════ */
+
+function tickClock() {
+  const time = document.getElementById("clock-time");
+  if (!time || typeof time.textContent !== "string" && time.textContent === undefined) return;
+  const now = new Date();
+  time.textContent = now.toLocaleTimeString("fr-FR", {
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  const date = document.getElementById("clock-date");
+  if (date) {
+    date.textContent = now.toLocaleDateString("fr-FR", {
+      weekday: "short", day: "numeric", month: "short",
+    });
+  }
+}
+
+function setAmbiance() {
+  // L'aurore suit le soleil : aube dorée, jour bleu clair, crépuscule violet,
+  // nuit indigo. La teinte pilote les dégradés CSS via --ambiance.
+  const root = document.documentElement;
+  if (!root || !root.style || typeof root.style.setProperty !== "function") return;
+  const hour = new Date().getHours();
+  const hue =
+    hour >= 5 && hour < 8 ? 22
+    : hour >= 8 && hour < 17 ? 205
+    : hour >= 17 && hour < 21 ? 285
+    : 232;
+  root.style.setProperty("--ambiance", String(hue));
+}
+
+function animateIndicatorValues(zone) {
+  // Compteurs animés : la valeur « roule » vers sa cible (ease-out cubic).
+  if (!zone || typeof requestAnimationFrame !== "function") return;
+  zone.querySelectorAll(".indicator-value[data-count]").forEach((el) => {
+    const target = Number(el.dataset.count);
+    if (!isFinite(target) || target === 0) return;
+    const kind = el.dataset.kind || "";
+    const start = target * 0.985;
+    const t0 = performance.now();
+    const duration = 650;
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = formatIndicatorValue({ kind, value: start + (target - start) * eased });
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function observeReveals() {
+  if (typeof IntersectionObserver !== "function") return;
+  if (typeof document.querySelectorAll !== "function") return;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("reveal-in");
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.06 }
+  );
+  document
+    .querySelectorAll("#content > section, #content > article, #content > div")
+    .forEach((el) => {
+      el.classList.add("reveal");
+      observer.observe(el);
+    });
+}
+
+tickClock();
+setInterval(tickClock, 1000);
+setAmbiance();
+setInterval(setAmbiance, 600000);
+observeReveals();

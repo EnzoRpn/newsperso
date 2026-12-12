@@ -3,24 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>newsperso — Newsletter Monde</title>
+  <meta name="color-scheme" content="dark light" />
+  <title>newsperso — L'Observatoire du monde</title>
   <link rel="stylesheet" href="/style.css" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📰</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2322d3ee'/><stop offset='1' stop-color='%23e8b04b'/></linearGradient></defs><circle cx='50' cy='50' r='44' fill='none' stroke='url(%23g)' stroke-width='7'/><circle cx='50' cy='50' r='15' fill='url(%23g)'/></svg>" />
 </head>
 <body>
+  <!-- Ambiance : aurore d'arrière-plan (teinte pilotée par l'heure) + voile stellaire -->
+  <div class="sky" aria-hidden="true">
+    <div class="sky-stars"></div>
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark">📰</span>
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 100 100" width="30" height="30"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#e8b04b"/></linearGradient></defs><circle cx="50" cy="50" r="42" fill="none" stroke="url(#bm)" stroke-width="8"/><circle cx="50" cy="50" r="16" fill="url(#bm)"/></svg></span>
       <div>
         <h1>newsperso</h1>
-        <p class="brand-sub">Votre briefing quotidien sur le monde</p>
+        <p class="brand-sub">L'observatoire du monde</p>
       </div>
+      <span class="live-clock" id="live-clock" aria-label="Heure locale"><span id="clock-time">--:--:--</span><span id="clock-date"></span></span>
     </div>
     <div class="topbar-right">
       <div id="status-pill" class="status-pill" title="Chargement…">
         <span class="dot"></span><span id="status-text">Chargement…</span>
       </div>
-      <button id="btn-paper" class="btn-ghost" title="Bascule le thème journal (fond crème, typographie serif)">📰 Mode papier</button>
+      <button id="btn-paper" class="btn-ghost" title="Bascule le thème journal (fond crème, typographie serif)">📜 Mode papier</button>
       <button id="btn-terminal" class="btn-ghost" title="Bascule l'affichage plein écran façon terminal">🖥 Vue terminal</button>
       <button id="btn-generate" class="btn-primary">
         <span class="btn-label">Générer maintenant</span>
@@ -71,6 +81,10 @@
       <article id="edition" class="edition hidden"></article>
     </section>
   </main>
+
+  <footer class="page-foot" aria-hidden="true">
+    <span>newsperso · l'observatoire du monde — 100 % local, aucune donnée ne sort de votre machine</span>
+  </footer>
 
   <div id="error-overlay" class="error-overlay hidden" role="dialog" aria-modal="true" aria-label="Rapport d'erreur"></div>
   <div id="focus-overlay" class="focus-overlay hidden" role="dialog" aria-modal="true" aria-label="Lecture immersive"></div>
