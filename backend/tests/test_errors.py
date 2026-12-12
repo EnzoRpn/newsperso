@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from app.config import Config
-from app.errors import describe_error
+from app.errors import describe_error, error_text
 from app.llm import LLMAuthError, LLMError
 from fastapi import HTTPException
 
@@ -34,6 +34,16 @@ def test_describe_error_llm_and_database() -> None:
     assert describe_error(sqlite3.OperationalError("no such table")) == "DB-ERR"
     assert describe_error(RuntimeError("aucune dépêche")) == "RUNTIME"
     assert describe_error(ValueError("json invalide")) == "VALUE"
+
+
+def test_error_text_never_empty() -> None:
+    assert error_text(httpx.ReadError("lecture interrompue")) == "lecture interrompue"
+    assert error_text(httpx.ReadError("")).startswith("ReadError")
+    assert "(sans message)" in error_text(httpx.ReadError("  "))
+    assert (
+        error_text(LLMError("token repeat limit reached"))
+        == "token repeat limit reached"
+    )
 
 
 def test_describe_error_fallback_uses_class_name() -> None:

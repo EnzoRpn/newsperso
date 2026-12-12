@@ -526,12 +526,20 @@ def record_error(
     keep: int = ERROR_LOG_SIZE,
     code: str = "",
 ) -> None:
-    """Enregistre un rapport d'erreur ; seuls les plus récents sont conservés."""
+    """Enregistre un rapport d'erreur ; seuls les plus récents sont conservés.
+
+    Un message vide est remplacé par un libellé explicite : une entrée muette
+    (message vide, sans code) est indiagnostiquable, jamais utile.
+    """
+    clean_message = (message or "").strip()
+    if not clean_message:
+        clean_message = f"erreur sans message (code : {code or 'inconnu'})"
+    clean_code = (code or "").strip()
     created_at = datetime.now(ZoneInfo(timezone)).isoformat(timespec="seconds")
     with _writer(db_path) as connection:
         connection.execute(
             "INSERT INTO error_log (created_at, message, code) VALUES (?, ?, ?)",
-            (created_at, message, code),
+            (created_at, clean_message, clean_code),
         )
         connection.execute(
             """DELETE FROM error_log WHERE id NOT IN

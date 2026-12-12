@@ -163,7 +163,7 @@ async function refreshErrors() {
       <li>
         <span class="error-date">${esc(entry.created_at.replace("T", " "))}</span>
         ${entry.code ? `<button class="error-code" type="button" data-code="${esc(entry.code)}" title="Cliquez pour copier le code d'erreur">${esc(entry.code)}</button>` : ""}
-        <span class="error-message" title="${esc(entry.message)}">${esc(entry.message)}</span>
+        <span class="error-message" title="${esc(entry.message || "(message vide — utilisez le rapport)")}">${esc(entry.message || "(message vide — ouvrez le rapport…)")}</span>
         <button class="error-report-btn" type="button" data-error-index="${index}" title="Ouvre le rapport complet, prêt à copier">📄 Rapport…</button>
       </li>`
     )
@@ -1054,7 +1054,7 @@ function errorReportText(entry) {
     "newsperso — rapport d'erreur",
     `Code    : ${entry.code || "(non codée)"}`,
     `Date    : ${(entry.created_at || "").replace("T", " ")}`,
-    `Message : ${entry.message || ""}`,
+    `Message : ${entry.message || "(vide — erreur enregistrée par une version antérieure ; le code et le détail seront présents sur les prochaines)"}`,
   ].join("\n");
 }
 

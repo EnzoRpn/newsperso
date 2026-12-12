@@ -17,6 +17,17 @@ from .llm import LLMAuthError, LLMError
 ERROR_UNKNOWN = "UNKNOWN"
 
 
+def error_text(error: BaseException) -> str:
+    """Message d'erreur toujours exploitable, même si ``str(error)`` est vide.
+
+    Certaines erreurs de transport (ex. ``httpx.ReadError`` levée par le backend
+    asynchrone) arrivent avec un ``str()`` vide : on retombe alors sur le nom de
+    la classe pour que le journal ne contienne jamais d'entrée muette.
+    """
+    text = str(error).strip()
+    return text or f"{type(error).__name__} (sans message)"
+
+
 def describe_error(error: BaseException) -> str:
     """Renvoie un code court et stable décrivant le type d'erreur."""
     if isinstance(error, httpx.HTTPStatusError):

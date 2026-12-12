@@ -181,6 +181,22 @@ def test_record_and_list_errors(tmp_path) -> None:
     assert errors[0]["created_at"]
 
 
+def test_record_error_never_stores_empty_message(tmp_path) -> None:
+    from app.database import recent_errors, record_error
+
+    db = tmp_path / "test.db"
+    init_db(db)
+
+    record_error(db, "")
+    record_error(db, "   ", code="NET-TIMEOUT")
+    errors = recent_errors(db)
+
+    assert errors[0]["message"] == "erreur sans message (code : NET-TIMEOUT)"
+    assert errors[0]["code"] == "NET-TIMEOUT"
+    assert errors[1]["message"] == "erreur sans message (code : inconnu)"
+    assert errors[1]["code"] == ""
+
+
 def test_init_db_migrates_items_columns(tmp_path) -> None:
     import sqlite3
 

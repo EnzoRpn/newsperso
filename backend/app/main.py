@@ -37,7 +37,7 @@ from .database import (
     today_key,
     update_item_article,
 )
-from .errors import describe_error
+from .errors import describe_error, error_text
 from .events import CALENDAR_TIMEOUT, fetch_calendar
 from .llm import develop_article
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
@@ -129,12 +129,13 @@ async def _run_generation() -> dict:
             ).isoformat(timespec="seconds")
             return edition
         except (RuntimeError, httpx.HTTPError) as error:
-            status["last_error"] = str(error)
-            logger.error("échec de génération : %s", error)
+            text = error_text(error)
+            status["last_error"] = text
+            logger.error("échec de génération : %s", text)
             try:
                 record_error(
                     config.db_path,
-                    str(error),
+                    text,
                     config.timezone,
                     code=describe_error(error),
                 )
@@ -143,12 +144,12 @@ async def _run_generation() -> dict:
             try:
                 await _notify(
                     "newsperso : échec de génération",
-                    f"L'édition du jour n'a pas pu être générée : {error}. "
+                    f"L'édition du jour n'a pas pu être générée : {text}. "
                     "Le mode secours sans IA prendra le relais si activé.",
                 )
             except httpx.HTTPError:
                 pass
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            raise HTTPException(status_code=502, detail=text) from error
         finally:
             status["generating"] = False
 
@@ -418,18 +419,19 @@ async def api_item_article(item_id: int) -> dict:
             mistral_model=config.mistral_model,
         )
     except (RuntimeError, httpx.HTTPError) as error:
-        status["last_error"] = str(error)
-        logger.error("échec de rédaction détaillée : %s", error)
+        text = error_text(error)
+        status["last_error"] = text
+        logger.error("échec de rédaction détaillée : %s", text)
         try:
             record_error(
                 config.db_path,
-                f"Article détaillé : {error}",
+                f"Article détaillé : {text}",
                 config.timezone,
                 code=describe_error(error),
             )
         except sqlite3.Error:
             pass
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=text) from error
     update_item_article(config.db_path, item_id, article)
     return {"id": item_id, "article": article}
 
