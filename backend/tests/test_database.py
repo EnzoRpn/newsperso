@@ -276,6 +276,61 @@ def test_save_and_get_indicators(tmp_path) -> None:
     assert get_edition(db, replacement)["indicators"] == []
 
 
+def test_save_and_get_economic_agenda(tmp_path) -> None:
+    from app.database import get_edition
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    agenda = [
+        {
+            "title": "Federal Funds Rate",
+            "country": "USD",
+            "datetime_iso": "2030-01-15T19:00:00+01:00",
+            "impact": "High",
+            "when": "2030-01-15T19:00:00+01:00",
+            "day_offset": 0,
+        }
+    ]
+    edition_id = save_edition(
+        db, _digest(), "# Markdown", "ollama", "mistral", agenda=agenda
+    )
+    assert get_edition(db, edition_id)["economic_agenda"] == agenda
+
+    replacement = save_edition(
+        db, _digest("Nouvelle"), "# Markdown 2", "ollama", "mistral"
+    )
+    assert get_edition(db, replacement)["economic_agenda"] == []
+
+
+def test_delete_old_editions(tmp_path) -> None:
+    import sqlite3
+
+    from app.database import delete_old_editions, get_edition, list_editions
+
+    db = tmp_path / "test.db"
+    init_db(db)
+    old_id = save_edition(db, _digest("Ancienne"), "# md", "ollama", "mistral")
+
+    connection = sqlite3.connect(db)
+    connection.execute(
+        "UPDATE editions SET edition_date = '2020-01-01' WHERE id = ?", (old_id,)
+    )
+    connection.commit()
+    connection.close()
+
+    # Une seconde édition du jour (date différente, donc pas de remplacement)
+    new_id = save_edition(db, _digest("Récente"), "# md", "ollama", "mistral")
+    assert new_id != old_id
+
+    assert delete_old_editions(db, 0) == 0  # rétention désactivée
+    assert delete_old_editions(db, 30) == 1
+
+    assert list_editions(db)[0]["id"] == new_id
+    assert get_edition(db, old_id) is None
+    # seconde purge : rien à supprimer
+    assert delete_old_editions(db, 30) == 0
+
+
 def test_update_item_article(tmp_path) -> None:
     from app.database import get_edition, get_item, update_item_article
 

@@ -313,6 +313,28 @@ function bigChartSvg(history) {
   return `<svg class="bigchart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Graphique détaillé"><polygon points="${area}" fill="${fill}" stroke="none"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+function variationPercent(history, windowSize) {
+  if (!history || history.length < 2) return null;
+  const start = history[Math.max(0, history.length - windowSize)];
+  const last = history[history.length - 1];
+  if (!isFinite(start) || start === 0) return null;
+  return ((last - start) / Math.abs(start)) * 100;
+}
+
+function chartStatsHtml(history) {
+  const week = variationPercent(history, 6);
+  const period = variationPercent(history, history.length);
+  if (week === null && period === null) return "";
+  const fmt = (value) =>
+    `${value > 0 ? "+" : ""}${value.toLocaleString("fr-FR", {
+      maximumFractionDigits: 2,
+    })} %`;
+  const parts = [];
+  if (week !== null) parts.push(`1 semaine ${fmt(week)}`);
+  if (period !== null) parts.push(`sur la période ${fmt(period)}`);
+  return `<p class="chart-stats">${esc(parts.join(" · "))}</p>`;
+}
+
 function chartDetailHtml(indicator) {
   const history = indicator.history || [];
   if (!history || history.length < 2) {
@@ -331,6 +353,7 @@ function chartDetailHtml(indicator) {
       <button class="chart-close" type="button" title="Fermer le graphique">✕</button>
     </div>
     ${bigChartSvg(history)}
+    ${chartStatsHtml(history)}
     ${axis}
   </div>`;
 }
@@ -350,6 +373,7 @@ function indicatorsHtml(indicators) {
 
 const TAPE_TABS = ["Tous", "Éco", "Marchés", "Géopolitique", "Monde"];
 let tapeFilter = "Tous";
+let tapeQuery = "";
 let lastTape = [];
 let chartSymbol = null;
 let lastLiveIndicators = [];
@@ -418,13 +442,16 @@ function renderLiveIndicators(indicators) {
 
 function renderTapeList(items) {
   const zone = document.getElementById("tape-list");
+  const searchWrap = document.getElementById("tape-search-wrap");
   if (!items || !items.length) {
     zone.classList.add("hidden");
     zone.innerHTML = "";
+    searchWrap.classList.add("hidden");
     return;
   }
   lastTape = items;
   zone.classList.remove("hidden");
+  searchWrap.classList.remove("hidden");
   const counts = new Map();
   for (const item of items) {
     const category = item.category || "Monde";
@@ -434,15 +461,27 @@ function renderTapeList(items) {
     const count = label === "Tous" ? items.length : counts.get(label) || 0;
     return `<button class="region-tab tape-tab${tapeFilter === label ? " active" : ""}" data-cat="${esc(label)}">${esc(label)} <span class="tab-count">${count}</span></button>`;
   }).join("");
+  const needle = tapeQuery.trim().toLowerCase();
   const visible = items.filter(
     (item) => tapeFilter === "Tous" || (item.category || "Monde") === tapeFilter
+  ).filter(
+    (item) =>
+      !needle ||
+      String(item.title || "").toLowerCase().includes(needle) ||
+      String(item.source || "").toLowerCase().includes(needle)
   );
-  const entries = visible
+  // Les titres repris par plusieurs rédactions remontent en tête du fil.
+  const ranked = [...visible].sort(
+    (a, b) =>
+      ((b.sources_count || 1) >= 2 ? 1 : 0) - ((a.sources_count || 1) >= 2 ? 1 : 0)
+  );
+  const entries = ranked
     .slice(0, 30)
     .map(
       (item) => `<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
           <span class="tape-source">${esc(item.source)}</span>
           <span class="tape-title">${esc(item.title)}</span>
+          ${(item.sources_count || 1) > 1 ? `<span class="tape-x" title="Repris par ${esc(String(item.sources_count))} rédactions">×${esc(String(item.sources_count))}</span>` : ""}
           <span class="tape-cat">${esc(item.category || "Monde")}</span>
           <span class="tape-time">${esc(relativeTime(item.published_at))}</span>
         </a></li>`
@@ -521,6 +560,116 @@ function renderCalendar(events) {
     <ul class="calendar-entries">${rows}</ul>`;
 }
 
+function parisDayKey(iso) {
+  const when = new Date(iso);
+  if (isNaN(when)) return "";
+  return when.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+}
+
+function countdownLabel(targetMs, nowMs) {
+  const minutes = Math.max(0, Math.round((targetMs - nowMs) / 60000));
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    return `dans ${days} j ${hours % 24} h`;
+  }
+  if (hours > 0) return `dans ${hours} h ${String(minutes % 60).padStart(2, "0")}`;
+  return `dans ${minutes} min`;
+}
+
+let agendaInterval = null;
+
+function renderAgendaToday(events) {
+  const zone = document.getElementById("agenda-today");
+  if (agendaInterval) {
+    clearInterval(agendaInterval);
+    agendaInterval = null;
+  }
+  const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+  const todayEvents = (events || []).filter(
+    (event) => event.datetime_iso && parisDayKey(event.datetime_iso) === today
+  );
+  if (!todayEvents.length) {
+    zone.classList.add("hidden");
+    zone.innerHTML = "";
+    return;
+  }
+  zone.classList.remove("hidden");
+  const chips = todayEvents
+    .map((event) => {
+      const when = new Date(event.datetime_iso);
+      const hour = isNaN(when)
+        ? "—"
+        : when.toLocaleTimeString("fr-FR", {
+            timeZone: "Europe/Paris",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+      return `<span class="agenda-chip"><span class="impact impact-${impactClass(event.impact)}">${esc(event.impact || "n/d")}</span><strong>${esc(hour)}</strong> ${esc(event.title)} <em>(${esc(event.country)})</em></span>`;
+    })
+    .join("");
+  const nextHigh = todayEvents
+    .map((event) => ({ event, when: new Date(event.datetime_iso).getTime() }))
+    .filter(
+      (row) =>
+        !isNaN(row.when) &&
+        impactClass(row.event.impact) === "high" &&
+        row.when > Date.now()
+    )
+    .sort((a, b) => a.when - b.when)[0];
+  const countdownText = nextHigh
+    ? `Prochain événement majeur ${countdownLabel(nextHigh.when, Date.now())} : ${esc(nextHigh.event.title)}`
+    : "Événements majeurs du jour : à suivre ci-dessous.";
+  zone.innerHTML = `<div class="indicators-head">
+      <h3>Échéances du jour</h3>
+      <p id="agenda-countdown">${countdownText}</p>
+    </div>
+    <div class="agenda-chips">${chips}</div>`;
+  if (nextHigh) {
+    agendaInterval = setInterval(() => {
+      const label = document.getElementById("agenda-countdown");
+      if (!label) return;
+      label.textContent = `Prochain événement majeur ${countdownLabel(nextHigh.when, Date.now())} : ${nextHigh.event.title}`;
+    }, 60000);
+  }
+}
+
+function agendaHtml(events) {
+  if (!events || !events.length) return "";
+  const rows = events
+    .map((event) => {
+      const when = new Date(event.when || event.datetime_iso || "");
+      const hour = isNaN(when)
+        ? "horaire à confirmer"
+        : when.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      const day = event.day_offset === 1 ? "demain" : "aujourd'hui";
+      const data = [
+        event.forecast ? `Prévision : ${event.forecast}` : "",
+        event.previous ? `Précédent : ${event.previous}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `<li title="${esc(data || "Pas de consensus disponible")}">
+          <span class="impact impact-${impactClass(event.impact)}">${esc(event.impact || "n/d")}</span>
+          <span class="event-when">${esc(hour)} · ${esc(day)}</span>
+          <span class="event-country">${esc(event.country)}</span>
+          ${
+            event.url
+              ? `<a href="${esc(event.url)}" target="_blank" rel="noopener noreferrer">${esc(event.title)}</a>`
+              : `<span class="event-title">${esc(event.title)}</span>`
+          }
+        </li>`;
+    })
+    .join("");
+  return `<section class="agenda panel-block">
+      <div class="indicators-head">
+        <h3>Ce que le marché attend aujourd'hui</h3>
+        <p>Décisions de banques centrales, inflation, emploi… — heure de Paris, consensus au survol.</p>
+      </div>
+      <ul class="calendar-entries agenda-entries">${rows}</ul>
+    </section>`;
+}
+
 async function refreshTerminal() {
   let tape = [];
   let indicators = [];
@@ -538,6 +687,7 @@ async function refreshTerminal() {
   renderTapeList(tape);
   renderLiveIndicators(indicators);
   renderCalendar(events);
+  renderAgendaToday(events);
 }
 
 function barsHtml(rows, colorOf) {
@@ -723,6 +873,7 @@ function renderEdition(edition) {
         ${barsHtml(topicCounts(edition.items), topicColor)}
       </div>
     </div>
+    ${agendaHtml(edition.economic_agenda)}
     ${worldMapHtml(edition.items)}
     ${indicatorsHtml(edition.indicators)}
     <div class="essential">
@@ -889,6 +1040,14 @@ terminalBtn.addEventListener("click", () => {
 try {
   if (localStorage.getItem("newsperso-terminal") === "1") setTerminalMode(true);
 } catch (e) { /* stockage indisponible */ }
+
+const tapeSearchInput = document.getElementById("tape-search");
+if (tapeSearchInput) {
+  tapeSearchInput.addEventListener("input", () => {
+    tapeQuery = tapeSearchInput.value || "";
+    renderTapeList(lastTape);
+  });
+}
 
 refreshStatus().then(refreshEditions).then(refreshErrors);
 refreshTerminal();

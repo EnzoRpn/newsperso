@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import load_config
 from .database import (
+    delete_old_editions,
     get_calendar,
     get_edition,
     get_item,
@@ -37,6 +38,7 @@ from .events import CALENDAR_TIMEOUT, fetch_calendar
 from .llm import develop_article
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
 from .newsletter import generate_edition
+from .notifications import NTFY_TIMEOUT, send_ntfy
 from .tape import TAPE_INTERVAL_MINUTES, fetch_tape
 
 logging.basicConfig(
@@ -54,6 +56,59 @@ status: dict = {
     "last_generation": None,
     "next_run": None,
 }
+
+
+async def _notify(title: str, message: str, priority: str = "high") -> bool:
+    """Notification ntfy (no-op si NTFY_URL n'est pas configurée)."""
+    if not config.ntfy_url:
+        return False
+    async with httpx.AsyncClient(timeout=NTFY_TIMEOUT) as client:
+        return await send_ntfy(
+            client,
+            config.ntfy_url,
+            message,
+            title=title,
+            priority=priority,
+            token=config.ntfy_token,
+        )
+
+
+_sent_alerts: set[str] = set()
+
+
+async def _check_calendar_alerts() -> None:
+    """Prévient via ntfy quand une échéance High approche (toutes les 5 min)."""
+    if not config.ntfy_url:
+        return
+    try:
+        events = get_calendar(config.db_path, limit=200)
+    except sqlite3.Error as error:
+        logger.warning("calendrier illisible pour les alertes : %s", error)
+        return
+    zone = ZoneInfo(config.timezone)
+    now = datetime.now(zone)
+    window = timedelta(minutes=config.ntfy_event_minutes)
+    for event in events:
+        if (event.get("impact") or "").lower() != "high":
+            continue
+        raw = event.get("datetime_iso") or ""
+        try:
+            when = datetime.fromisoformat(raw)
+        except ValueError:
+            continue
+        if not now <= when <= now + window:
+            continue
+        if raw in _sent_alerts:
+            continue
+        _sent_alerts.add(raw)
+        if len(_sent_alerts) > 500:
+            _sent_alerts.clear()
+        local = when.astimezone(zone)
+        await _notify(
+            "newsperso : échéance majeure imminente",
+            f"{event.get('title', 'événement')} ({event.get('country', '')}) "
+            f"à {local:%H:%M} — impact élevé.",
+        )
 
 
 async def _run_generation() -> dict:
@@ -74,6 +129,14 @@ async def _run_generation() -> dict:
             try:
                 record_error(config.db_path, str(error), config.timezone)
             except sqlite3.Error:
+                pass
+            try:
+                await _notify(
+                    "newsperso : échec de génération",
+                    f"L'édition du jour n'a pas pu être générée : {error}. "
+                    "Le mode secours sans IA prendra le relais si activé.",
+                )
+            except httpx.HTTPError:
                 pass
             raise HTTPException(status_code=502, detail=str(error)) from error
         finally:
@@ -114,6 +177,25 @@ async def _maybe_generate_on_startup() -> None:
                 STARTUP_GENERATION_ATTEMPTS,
             )
             await asyncio.sleep(STARTUP_GENERATION_DELAY)
+
+
+def _scheduled_retention() -> None:
+    """Purge quotidienne des éditions au-delà de RETENTION_DAYS (0 = off)."""
+    if config.retention_days <= 0:
+        return
+    try:
+        deleted = delete_old_editions(
+            config.db_path, config.retention_days, config.timezone
+        )
+    except sqlite3.Error as error:
+        logger.warning("purge des éditions impossible : %s", error)
+        return
+    if deleted:
+        logger.info(
+            "rétention : %s édition(s) supprimée(s) (> %s jours)",
+            deleted,
+            config.retention_days,
+        )
 
 
 async def _refresh_tape() -> int:
@@ -177,6 +259,21 @@ async def lifespan(application: FastAPI):
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        _check_calendar_alerts,
+        IntervalTrigger(minutes=5),
+        id="ntfy_alerts",
+        max_instances=1,
+        coalesce=True,
+    )
+    if config.retention_days > 0:
+        scheduler.add_job(
+            _scheduled_retention,
+            CronTrigger(hour=4, minute=30, timezone=config.timezone),
+            id="retention",
+            misfire_grace_time=3600,
+            coalesce=True,
+        )
     scheduler.start()
     application.state.scheduler = scheduler
     startup_task = asyncio.create_task(_maybe_generate_on_startup())

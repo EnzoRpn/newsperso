@@ -4,7 +4,12 @@ import httpx
 import pytest
 from app.database import get_tape, init_db, save_tape
 from app.feeds import FeedItem, parse_feed
-from app.tape import TAPE_ITEMS_PER_FEED, categorize, fetch_tape
+from app.tape import (
+    TAPE_ITEMS_PER_FEED,
+    categorize,
+    corroboration_counts,
+    fetch_tape,
+)
 
 
 def _rss_with(entries: int) -> str:
@@ -93,7 +98,15 @@ def test_tape_rows_shape(tmp_path, limit: int) -> None:
     init_db(db)
     save_tape(db, [FeedItem(source="S", title="T", url="https://s.example/1")])
     row = get_tape(db, limit=limit)[0]
-    assert set(row) == {"source", "title", "url", "published_at", "category"}
+    assert set(row) == {
+        "source",
+        "title",
+        "url",
+        "published_at",
+        "category",
+        "sources_count",
+    }
+    assert row["sources_count"] == 1
 
 
 @pytest.mark.parametrize(
@@ -120,6 +133,78 @@ def test_tape_rows_shape(tmp_path, limit: int) -> None:
 )
 def test_categorize(title: str, expected: str) -> None:
     assert categorize(title) == expected
+
+
+def test_corroboration_counts_groups_similar_titles() -> None:
+    titles = [
+        "La BCE relève ses taux directeurs",
+        "La BCE relève ses taux directeurs face à l'inflation",
+        "Le CAC 40 clôture en hausse",
+        "Le CAC 40 termine en hausse",
+        "Un festival de musique attire des milliers de visiteurs",
+    ]
+    counts = corroboration_counts(titles)
+    assert counts == [2, 2, 2, 2, 1]
+
+
+def test_corroboration_counts_handles_empty_and_duplicates() -> None:
+    assert corroboration_counts([]) == []
+    counts = corroboration_counts(["Pétrole en repli", "Pétrole en repli"])
+    assert counts == [2, 2]
+
+
+async def test_fetch_tape_sets_sources_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    feed = """<rss><channel>
+        <item><title>La BCE relève ses taux directeurs</title>
+          <link>https://a.example/1</link></item>
+        <item><title>La BCE relève ses taux directeurs face à l'inflation</title>
+          <link>https://a.example/2</link></item>
+        <item><title>Un festival de musique attire la foule</title>
+          <link>https://a.example/3</link></item>
+      </channel></rss>"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=feed)
+
+    real = httpx.AsyncClient
+
+    def factory(**kwargs):
+        return real(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("app.tape.httpx.AsyncClient", factory)
+    monkeypatch.setattr("app.tape.MARKET_FEEDS", ())
+    items = await fetch_tape([("https://a.example/rss", "Source A")])
+    by_url = {item.url: item for item in items}
+    assert by_url["https://a.example/1"].sources_count == 2
+    assert by_url["https://a.example/2"].sources_count == 2
+    assert by_url["https://a.example/3"].sources_count == 1
+
+
+def test_save_tape_keeps_highest_sources_count(tmp_path) -> None:
+    db = tmp_path / "test.db"
+    init_db(db)
+    save_tape(
+        db,
+        [FeedItem(source="A", title="Titre", url="https://a.example/1")],
+    )
+    save_tape(
+        db,
+        [
+            FeedItem(
+                source="B",
+                title="Titre mis à jour",
+                url="https://a.example/1",
+                sources_count=3,
+            )
+        ],
+    )
+    row = get_tape(db)[0]
+    assert row["sources_count"] == 3
+    # En cas de doublon URL, le titre d'origine est conservé mais la
+    # corroboration maximale est retenue.
+    assert row["title"] == "Titre"
 
 
 def test_save_tape_stores_category(tmp_path) -> None:

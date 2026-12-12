@@ -11,6 +11,7 @@ import logging
 import re
 import unicodedata
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 
 import httpx
 
@@ -176,6 +177,52 @@ def categorize(title: str) -> str:
     return "Monde"
 
 
+JACCARD_STRONG = 0.6
+JACCARD_WEAK = 0.35
+SEQUENCE_THRESHOLD = 0.75
+
+
+def _normalize_title(title: str) -> str:
+    """Titre normalisé (sans accent, sans ponctuation) pour la comparaison."""
+    return re.sub(r"[^a-z0-9 ]", " ", _fold(title))
+
+
+def _titles_match(
+    tokens_a: frozenset[str], tokens_b: frozenset[str], text_a: str, text_b: str
+) -> bool:
+    """Deux titres parlent-ils du même événement ? (Jaccard + repli fuzzy)."""
+    union = tokens_a | tokens_b
+    if not union:
+        return SequenceMatcher(None, text_a, text_b).ratio() >= SEQUENCE_THRESHOLD
+    jaccard = len(tokens_a & tokens_b) / len(union)
+    if jaccard >= JACCARD_STRONG:
+        return True
+    if jaccard >= JACCARD_WEAK:
+        return SequenceMatcher(None, text_a, text_b).ratio() >= SEQUENCE_THRESHOLD
+    return False
+
+
+def corroboration_counts(titles: list[str]) -> list[int]:
+    """Pour chaque titre, combien de titres de la liste racontent la même chose.
+
+    Détection multi-sources sans LLM : deux titres sont considérés comme
+    couvrant le même événement si leurs mots-clés se recouvrent fortement
+    (Jaccard) ou si leur similarité texte est élevée. O(n²) sur une batch de
+    quelques centaines de titres reste négligeable.
+    """
+    normalized = [_normalize_title(title) for title in titles]
+    token_sets = [frozenset(text.split()) for text in normalized]
+    counts = [1] * len(titles)
+    for i in range(len(titles)):
+        for j in range(i + 1, len(titles)):
+            if _titles_match(
+                token_sets[i], token_sets[j], normalized[i], normalized[j]
+            ):
+                counts[i] += 1
+                counts[j] += 1
+    return counts
+
+
 async def _fetch_one(
     client: httpx.AsyncClient, url: str, source: str
 ) -> list[FeedItem]:
@@ -206,6 +253,9 @@ async def fetch_tape(
         for item in result:
             item.category = categorize(item.title)
         items.extend(result)
+    counts = corroboration_counts([item.title for item in items])
+    for item, count in zip(items, counts):
+        item.sources_count = count
     epoch = datetime.min.replace(tzinfo=UTC)
     items.sort(key=lambda item: item.published_at or epoch, reverse=True)
     return items

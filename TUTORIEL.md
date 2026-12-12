@@ -218,6 +218,37 @@ Trois moteurs de rédaction sont possibles pour l'édition quotidienne :
 Dans tous les cas, le **terminal** (ruban, marchés en direct, calendrier
 économique, fil catégorisé) fonctionne sans aucun LLM.
 
+## Notifications sur le téléphone (ntfy, optionnel)
+
+L'appli peut vous prévenir sur votre téléphone quand l'édition échoue ou
+quand une échéance économique majeure (impact « High ») approche, via
+[ntfy](https://ntfy.sh) — gratuit, sans compte, auto-hébergeable :
+
+1. Installez l'application **ntfy** (Android/iOS) et abonnez-vous à un topic
+   au nom secret, par exemple `newsperso-enzo-4f8a2` (le nom DU topic EST le
+   mot de passe : ne le partagez pas).
+2. Ajoutez dans le `.env` du dossier de l'appli :
+   ```bash
+   echo 'NTFY_URL=https://ntfy.sh/newsperso-enzo-4f8a2' | sudo tee -a .env
+   sudo docker compose up -d
+   ```
+3. Optionnel : `NTFY_EVENT_MINUTES=30` (prévenir 30 min avant l'échéance,
+   5-240 acceptés) et `NTFY_TOKEN=…` si votre serveur ntfy est protégé.
+
+Sans `NTFY_URL`, aucune notification n'est envoyée et rien d'autre ne change.
+
+## Rétention des éditions (optionnel)
+
+Par défaut toutes les éditions sont conservées. Pour purger automatiquement
+les plus anciennes chaque nuit à 4 h 30 :
+
+```bash
+echo 'RETENTION_DAYS=90' | sudo tee -a .env
+sudo docker compose up -d
+```
+
+`RETENTION_DAYS=0` (défaut) conserve tout.
+
 ## Dépannage
 
 ## Dépannage rapide

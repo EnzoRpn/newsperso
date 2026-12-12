@@ -1,8 +1,10 @@
 """Tests du rendu et du cycle complet de génération."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 from app.config import Config, _parse_feeds, load_config
 from app.database import init_db
@@ -122,6 +124,7 @@ async def test_generate_edition_end_to_end(
     )
     monkeypatch.setattr("app.newsletter.summarize", summarize_mock)
     monkeypatch.setattr("app.newsletter.fetch_indicators", indicators_mock)
+    monkeypatch.setattr("app.newsletter.fetch_agenda", AsyncMock(return_value=[]))
 
     config = Config(data_dir=tmp_path)
     init_db(config.db_path)
@@ -135,6 +138,43 @@ async def test_generate_edition_end_to_end(
     assert edition["indicators"][0]["symbol"] == "USD"
     summarize_mock.assert_awaited_once()
     indicators_mock.assert_awaited_once()
+
+
+async def test_generate_edition_includes_agenda(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feed_items = [
+        FeedItem(
+            source="Le Monde",
+            title="BCE : nouvelles tensions sur les taux",
+            url="https://example.com/bce",
+            summary="La BCE a signalé des tensions.",
+        )
+    ]
+    agenda = [
+        {
+            "title": "Federal Funds Rate",
+            "country": "USD",
+            "datetime_iso": "2030-01-15T19:00:00+01:00",
+            "impact": "High",
+            "when": "2030-01-15T19:00:00+01:00",
+            "day_offset": 0,
+        }
+    ]
+    monkeypatch.setattr(
+        "app.newsletter.fetch_feeds", AsyncMock(return_value=feed_items)
+    )
+    monkeypatch.setattr("app.newsletter.summarize", AsyncMock(return_value=_digest()))
+    monkeypatch.setattr("app.newsletter.fetch_indicators", AsyncMock(return_value=[]))
+    agenda_mock = AsyncMock(return_value=agenda)
+    monkeypatch.setattr("app.newsletter.fetch_agenda", agenda_mock)
+
+    config = Config(data_dir=tmp_path)
+    init_db(config.db_path)
+    edition = await generate_edition(config)
+
+    agenda_mock.assert_awaited_once_with(config.timezone)
+    assert edition["economic_agenda"][0]["title"] == "Federal Funds Rate"
 
 
 async def test_generate_edition_without_feeds_fails(
@@ -242,6 +282,7 @@ async def test_generate_edition_dedupes_with_history(
     )
     monkeypatch.setattr("app.newsletter.summarize", summarize_mock)
     monkeypatch.setattr("app.newsletter.fetch_indicators", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.newsletter.fetch_agenda", AsyncMock(return_value=[]))
 
     config = Config(data_dir=tmp_path)
     init_db(config.db_path)
@@ -354,6 +395,7 @@ async def test_generate_edition_falls_back_without_llm(
         AsyncMock(side_effect=LLMError("token repeat limit reached")),
     )
     monkeypatch.setattr("app.newsletter.fetch_indicators", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.newsletter.fetch_agenda", AsyncMock(return_value=[]))
 
     config = Config(data_dir=tmp_path)
     init_db(config.db_path)
@@ -388,10 +430,110 @@ async def test_generate_edition_raises_when_fallback_disabled(
     monkeypatch.setattr(
         "app.newsletter.summarize", AsyncMock(side_effect=LLMError("boom"))
     )
+    monkeypatch.setattr("app.newsletter.fetch_agenda", AsyncMock(return_value=[]))
     config = Config(data_dir=tmp_path, llm_fallback=False)
     init_db(config.db_path)
     with pytest.raises(LLMError):
         await generate_edition(config)
+
+
+def _event(title, when, impact, country="USD"):
+    return {
+        "title": title,
+        "country": country,
+        "datetime_iso": when.isoformat() if when else "",
+        "time_label": "",
+        "impact": impact,
+        "forecast": "",
+        "previous": "",
+        "url": "",
+    }
+
+
+async def test_fetch_agenda_filters_and_sorts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.newsletter import fetch_agenda
+
+    zone = ZoneInfo("Europe/Paris")
+    now = datetime.now(zone)
+    events = [
+        _event("CPI US", now + timedelta(hours=3), "High"),
+        _event("Cash Rate RBA", now + timedelta(days=1, hours=2), "Medium", "AUD"),
+        _event("Low impact", now + timedelta(hours=1), "Low"),
+        _event("Trop loin", now + timedelta(days=3), "High"),
+        _event("Sans date", None, "High"),
+    ]
+    monkeypatch.setattr("app.newsletter.fetch_calendar", AsyncMock(return_value=events))
+
+    agenda = await fetch_agenda("Europe/Paris")
+
+    assert [row["title"] for row in agenda] == ["CPI US", "Cash Rate RBA"]
+    assert agenda[0]["day_offset"] == 0
+    assert agenda[1]["day_offset"] == 1
+    assert datetime.fromisoformat(agenda[0]["when"]).tzinfo is not None
+
+
+async def test_fetch_agenda_caps_at_eight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.newsletter import AGENDA_MAX_EVENTS, fetch_agenda
+
+    zone = ZoneInfo("Europe/Paris")
+    now = datetime.now(zone)
+    events = [
+        _event(f"Événement {index}", now + timedelta(minutes=30 + index), "High")
+        for index in range(12)
+    ]
+    monkeypatch.setattr("app.newsletter.fetch_calendar", AsyncMock(return_value=events))
+
+    agenda = await fetch_agenda("Europe/Paris")
+
+    assert len(agenda) == AGENDA_MAX_EVENTS == 8
+
+
+async def test_fetch_agenda_resilient_to_calendar_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.newsletter import fetch_agenda
+
+    monkeypatch.setattr(
+        "app.newsletter.fetch_calendar",
+        AsyncMock(side_effect=httpx.ConnectError("réseau coupé")),
+    )
+
+    assert await fetch_agenda("Europe/Paris") == []
+
+
+def test_fallback_digest_prioritizes_corroborated_items() -> None:
+    from app.newsletter import _fallback_digest
+
+    feed_items = [
+        FeedItem(
+            source="Le Monde",
+            title="La BCE relève ses taux directeurs",
+            url="https://a.example/1",
+            summary="La BCE a relevé ses taux.",
+        ),
+        FeedItem(
+            source="The Guardian",
+            title="La BCE relève ses taux directeurs face à l'inflation",
+            url="https://b.example/2",
+            summary="The ECB raised rates.",
+        ),
+        FeedItem(
+            source="Le Figaro",
+            title="Un festival de musique attire la foule",
+            url="https://c.example/3",
+            summary="Le festival a attiré la foule.",
+        ),
+    ]
+    digest = _fallback_digest(feed_items, max_items=2, headlines=[], date_label="")
+
+    selected = [item.source_url for item in digest.items]
+    assert "https://a.example/1" in selected
+    assert "https://b.example/2" in selected
+    assert "https://c.example/3" not in selected
 
 
 def test_fallback_digest_skips_recent_headlines(tmp_path) -> None:

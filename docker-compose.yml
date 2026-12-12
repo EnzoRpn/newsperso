@@ -20,6 +20,13 @@ services:
       DEDUPE_DAYS: ${DEDUPE_DAYS:-2}
       NEWS_FEEDS: ${NEWS_FEEDS:-}
       GENERATE_ON_STARTUP: ${GENERATE_ON_STARTUP:-true}
+      LLM_FALLBACK: ${LLM_FALLBACK:-true}
+      # Notifications ntfy (optionnel) : topic du type https://ntfy.sh/mon-topic-secret
+      NTFY_URL: ${NTFY_URL:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      NTFY_EVENT_MINUTES: ${NTFY_EVENT_MINUTES:-30}
+      # Rétention des éditions en jours (0 = conserver tout)
+      RETENTION_DAYS: ${RETENTION_DAYS:-0}
       DATA_DIR: /data
     restart: unless-stopped
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
@@ -12,9 +12,11 @@ import httpx
 
 from .config import REGIONS, TOPICS, Config
 from .database import get_edition, recent_headlines, save_edition, today_key
+from .events import CALENDAR_TIMEOUT, fetch_calendar
 from .feeds import FeedItem, fetch_feeds
 from .llm import Digest, DigestItem, LLMAuthError, LLMError, summarize
 from .market import MARKET_TIMEOUT, USER_AGENT, fetch_indicators
+from .tape import corroboration_counts
 
 logger = logging.getLogger("newsperso.newsletter")
 
@@ -315,9 +317,25 @@ def _fallback_digest(
     counts: dict[str, int] = {}
     items: list[DigestItem] = []
     # Deux passes : d'abord les dépêches avec résumé (plus riches), puis le reste.
-    ordered = [item for item in feed_items if item.summary] + [
-        item for item in feed_items if not item.summary
-    ]
+    # Dans chaque passe, les dépêches reprises par plusieurs rédactions passent
+    # en premier (corroboration multi-sources, sans LLM).
+
+    def _by_corroboration(candidates: list[FeedItem]) -> list[FeedItem]:
+        corroborations = corroboration_counts(
+            [candidate.title for candidate in candidates]
+        )
+        return [
+            candidate
+            for _, candidate in sorted(
+                zip(corroborations, candidates),
+                key=lambda pair: pair[0],
+                reverse=True,
+            )
+        ]
+
+    ordered = _by_corroboration(
+        [item for item in feed_items if item.summary]
+    ) + _by_corroboration([item for item in feed_items if not item.summary])
     for feed in ordered:
         if len(items) >= max_items:
             break
@@ -363,6 +381,43 @@ def _fallback_digest(
             "calendrier économique restent alimentés normalement."
         ),
     )
+
+
+AGENDA_MAX_EVENTS = 8
+AGENDA_IMPACTS = ("High", "Medium")
+
+
+async def fetch_agenda(timezone: str) -> list[dict]:
+    """Échéances économiques majeures d'aujourd'hui et de demain (résilient)."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=CALENDAR_TIMEOUT,
+            follow_redirects=True,
+            headers={"User-Agent": USER_AGENT},
+        ) as client:
+            events = await fetch_calendar(client)
+    except (RuntimeError, httpx.HTTPError, ValueError) as error:
+        logger.warning("calendrier indisponible pour l'agenda : %s", error)
+        return []
+    zone = ZoneInfo(timezone)
+    now = datetime.now(zone)
+    agenda: list[dict] = []
+    for event in events:
+        raw = event.get("datetime_iso") or ""
+        if not raw or event.get("impact") not in AGENDA_IMPACTS:
+            continue
+        try:
+            when = datetime.fromisoformat(raw).astimezone(zone)
+        except ValueError:
+            continue
+        if when.date() > now.date() + timedelta(days=1):
+            continue
+        local = dict(event)
+        local["when"] = when.isoformat(timespec="seconds")
+        local["day_offset"] = (when.date() - now.date()).days
+        agenda.append(local)
+    agenda.sort(key=lambda event: event["when"])
+    return agenda[:AGENDA_MAX_EVENTS]
 
 
 async def generate_edition(config: Config) -> dict:
@@ -416,6 +471,7 @@ async def generate_edition(config: Config) -> dict:
         timeout=MARKET_TIMEOUT, headers={"User-Agent": USER_AGENT}
     ) as client:
         indicators = await fetch_indicators(client)
+    agenda = await fetch_agenda(config.timezone)
 
     if fallback_used:
         markdown = render_markdown(date_label, digest).replace(
@@ -440,6 +496,7 @@ async def generate_edition(config: Config) -> dict:
         config.timezone,
         source_summaries=source_summaries,
         indicators=indicators,
+        agenda=agenda,
     )
     logger.info(
         "édition %s enregistrée (id=%s)", today_key(config.timezone), edition_id

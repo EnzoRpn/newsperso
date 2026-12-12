@@ -115,6 +115,10 @@ WantedBy=multi-user.target
 | `NEWS_TOPICS` | Thèmes couverts, séparés par des virgules | Économie, Géopolitique & diplomatie, Conflits & sécurité, Politique, Société, Science, tech & climat, Culture & médias, Santé, Sport |
 | `GENERATE_ON_STARTUP` | Générer au démarrage si l'édition du jour manque | `true` |
 | `LLM_FALLBACK` | Si le moteur de synthèse est en échec, produire une édition extraite localement (sans IA, zéro invention) au lieu d'échouer | `true` |
+| `NTFY_URL` | Topic ntfy pour les notifications téléphone (ex. `https://ntfy.sh/mon-topic-secret`) — vide = désactivé | — |
+| `NTFY_TOKEN` | Jeton d'accès ntfy (si le topic est protégé) | — |
+| `NTFY_EVENT_MINUTES` | Prévenir n minutes avant une échéance économique majeure (5-240) | `30` |
+| `RETENTION_DAYS` | Purge quotidienne des éditions plus vieilles que N jours (0 = tout conserver) | `0` |
 | `NEWS_FEEDS` | Flux personnalisés : `URL\|Média,URL\|Média` | Le Monde, Le Figaro, La Tribune, The Guardian, BBC News |
 | `DATA_DIR` | Répertoire de données (base SQLite) | `/data` |
 
@@ -147,6 +151,11 @@ WantedBy=multi-user.target
   résumés sont repris mot pour mot des dépêches sources (zéro invention), avec une
   note explicative. Le reste du terminal (ruban, marchés, calendrier) fonctionne
   toujours sans LLM.
+- **Échéances du jour** : bandeau en tête du terminal listant les événements économiques majeurs du jour (chips « HH:mm · Titre (pays) ») avec **compte à rebours** du prochain événement d'impact fort, mis à jour chaque minute. La section « Ce que le marché attend aujourd'hui » apparaît aussi en tête de chaque édition.
+- **Corroboration multi-sources** : les titres repris par plusieurs rédactions sont détectés automatiquement (similarité sans LLM) et remontent en tête du fil avec un badge « ×N sources » ; l'édition de secours privilégie aussi les dépêches corroborées.
+- **Notifications ntfy** (optionnel, gratuit, auto-hébergeable) : notification téléphone si l'édition du jour échoue, et 30 minutes (réglable) avant une échéance économique majeure. Désactivé par défaut — configurez `NTFY_URL`.
+- **Recherche dans le fil** : champ de recherche au-dessus du fil marchés & monde (titre ou source, filtre instantané côté client).
+- **Rétention** : avec `RETENTION_DAYS=90` par exemple, les éditions de plus de 90 jours sont purgées chaque nuit à 4 h 30 (0 = tout conserver).
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).

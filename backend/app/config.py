@@ -101,6 +101,10 @@ class Config:
     generate_on_startup: bool = True
     tape_on_startup: bool = True
     llm_fallback: bool = True
+    ntfy_url: str = ""
+    ntfy_token: str = ""
+    ntfy_event_minutes: int = 30
+    retention_days: int = 0
     feeds: tuple[tuple[str, str], ...] = DEFAULT_FEEDS
 
     @property
@@ -138,5 +142,11 @@ def load_config() -> Config:
         in {"1", "true", "yes"},
         llm_fallback=os.environ.get("LLM_FALLBACK", "true").lower()
         in {"1", "true", "yes"},
+        ntfy_url=os.environ.get("NTFY_URL", "").strip(),
+        ntfy_token=os.environ.get("NTFY_TOKEN", "").strip(),
+        ntfy_event_minutes=max(
+            5, min(240, int(os.environ.get("NTFY_EVENT_MINUTES", "30")))
+        ),
+        retention_days=max(0, int(os.environ.get("RETENTION_DAYS", "0"))),
         feeds=feeds,
     )

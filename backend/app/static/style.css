@@ -746,6 +746,33 @@ html, body {
 .tape-tabs {
   margin: 0.4rem 0 0.6rem;
 }
+.tape-search {
+  margin-bottom: 0.8rem;
+}
+.tape-search input {
+  width: 100%;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+.tape-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.tape-entries .tape-x {
+  flex-shrink: 0;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid rgba(232, 176, 75, 0.5);
+  border-radius: 999px;
+  padding: 0.04rem 0.4rem;
+  background: var(--accent-soft);
+}
 .tape-entries .tape-cat {
   flex-shrink: 0;
   font-size: 0.62rem;
@@ -756,6 +783,44 @@ html, body {
   border-radius: 999px;
   padding: 0.05rem 0.45rem;
 }
+
+/* ---------- Échéances du jour / agenda ---------- */
+
+.agenda {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.8rem 1.2rem;
+  margin-bottom: 1.4rem;
+}
+.agenda-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.agenda-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.22rem 0.7rem;
+  font-size: 0.78rem;
+  background: var(--bg);
+}
+.agenda-chip strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.agenda-chip em {
+  color: var(--text-muted);
+  font-style: normal;
+  font-size: 0.72rem;
+}
+.agenda-entries li {
+  align-items: center;
+}
+body.terminal-mode #agenda-today { grid-column: 1 / -1; }
 
 /* ---------- Calendrier économique ---------- */
 
@@ -892,6 +957,13 @@ html, body {
   width: 100%;
   height: 200px;
   display: block;
+}
+.chart-stats {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 .chart-axis {
   display: flex;

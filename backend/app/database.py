@@ -86,6 +86,7 @@ CALENDAR_MAX_LIMIT = 200
 
 TAPE_COLUMNS_MIGRATIONS = (
     "ALTER TABLE news_tape ADD COLUMN category TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE news_tape ADD COLUMN sources_count INTEGER NOT NULL DEFAULT 1",
 )
 
 ITEM_COLUMNS_MIGRATIONS = (
@@ -96,6 +97,7 @@ ITEM_COLUMNS_MIGRATIONS = (
 
 EDITION_COLUMNS_MIGRATIONS = (
     "ALTER TABLE editions ADD COLUMN indicators TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE editions ADD COLUMN economic_agenda TEXT NOT NULL DEFAULT '[]'",
 )
 
 
@@ -200,6 +202,7 @@ def save_edition(
     timezone: str = "Europe/Paris",
     source_summaries: dict[str, str] | None = None,
     indicators: list[dict] | None = None,
+    agenda: list[dict] | None = None,
 ) -> int:
     """Insère (ou remplace) l'édition du jour et renvoie son ID."""
     edition_date = today_key(timezone)
@@ -215,7 +218,7 @@ def save_edition(
             connection.execute(
                 """UPDATE editions SET created_at = ?, headline = ?, essential = ?,
                    explain_title = ?, explain_body = ?, markdown = ?, provider = ?, model = ?,
-                   indicators = ?
+                   indicators = ?, economic_agenda = ?
                    WHERE id = ?""",
                 (
                     created_at,
@@ -227,6 +230,7 @@ def save_edition(
                     provider,
                     model,
                     json.dumps(indicators or [], ensure_ascii=False),
+                    json.dumps(agenda or [], ensure_ascii=False),
                     edition_id,
                 ),
             )
@@ -234,8 +238,8 @@ def save_edition(
             cursor = connection.execute(
                 """INSERT INTO editions
                    (edition_date, created_at, headline, essential, explain_title,
-                    explain_body, markdown, provider, model, indicators)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    explain_body, markdown, provider, model, indicators, economic_agenda)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     edition_date,
                     created_at,
@@ -247,6 +251,7 @@ def save_edition(
                     provider,
                     model,
                     json.dumps(indicators or [], ensure_ascii=False),
+                    json.dumps(agenda or [], ensure_ascii=False),
                 ),
             )
             edition_id = int(cursor.lastrowid)
@@ -287,6 +292,34 @@ def list_editions(db_path: Path) -> list[dict]:
         connection.close()
 
 
+def delete_old_editions(
+    db_path: Path, days: int, timezone: str = "Europe/Paris"
+) -> int:
+    """Supprime les éditions plus vieilles que `days` jours ; renvoie le total.
+
+    Rétention optionnelle (RETENTION_DAYS) : 0 désactive la purge.
+    """
+    if days <= 0:
+        return 0
+    cutoff = (datetime.now(ZoneInfo(timezone)) - timedelta(days=days)).strftime(
+        "%Y-%m-%d"
+    )
+    with _writer(db_path) as connection:
+        rows = connection.execute(
+            "SELECT id FROM editions WHERE edition_date < ?", (cutoff,)
+        ).fetchall()
+        if not rows:
+            return 0
+        ids = [row["id"] for row in rows]
+        marks = ",".join("?" for _ in ids)
+        connection.execute(
+            f"DELETE FROM editions_fts WHERE edition_id IN ({marks})", ids
+        )
+        connection.execute(f"DELETE FROM items WHERE edition_id IN ({marks})", ids)
+        connection.execute(f"DELETE FROM editions WHERE id IN ({marks})", ids)
+    return len(ids)
+
+
 def get_edition(db_path: Path, edition_id: int) -> dict | None:
     connection = connect(db_path)
     try:
@@ -301,6 +334,12 @@ def get_edition(db_path: Path, edition_id: int) -> dict | None:
             edition["indicators"] = json.loads(edition.get("indicators") or "[]")
         except (json.JSONDecodeError, TypeError):
             edition["indicators"] = []
+        try:
+            edition["economic_agenda"] = json.loads(
+                edition.get("economic_agenda") or "[]"
+            )
+        except (json.JSONDecodeError, TypeError):
+            edition["economic_agenda"] = []
         items = connection.execute(
             """SELECT id, topic, region, title, summary, source_name, source_url,
                       source_summary, article
@@ -324,9 +363,13 @@ def save_tape(
             if not item.url or not item.title:
                 continue
             connection.execute(
-                """INSERT INTO news_tape (source, title, url, published_at, category)
-                   VALUES (?, ?, ?, ?, ?)
-                   ON CONFLICT(url) DO UPDATE SET category = excluded.category""",
+                """INSERT INTO news_tape (source, title, url, published_at, category,
+                                          sources_count)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(url) DO UPDATE SET
+                       category = excluded.category,
+                       sources_count = MAX(news_tape.sources_count,
+                                           excluded.sources_count)""",
                 (
                     item.source,
                     item.title,
@@ -335,6 +378,7 @@ def save_tape(
                     if item.published_at
                     else "",
                     item.category,
+                    max(1, int(item.sources_count)),
                 ),
             )
         connection.execute(
@@ -351,7 +395,8 @@ def get_tape(db_path: Path, limit: int = 100) -> list[dict]:
     connection = connect(db_path)
     try:
         rows = connection.execute(
-            """SELECT source, title, url, published_at, category FROM news_tape
+            """SELECT source, title, url, published_at, category, sources_count
+               FROM news_tape
                ORDER BY (published_at = ''), published_at DESC, id DESC
                LIMIT ?""",
             (max(1, min(limit, TAPE_MAX_ROWS)),),
