@@ -218,6 +218,20 @@ Trois moteurs de rédaction sont possibles pour l'édition quotidienne :
 Dans tous les cas, le **terminal** (ruban, marchés en direct, calendrier
 économique, fil catégorisé) fonctionne sans aucun LLM.
 
+## Les nouvelles vues et raccourcis
+
+- **Ctrl+K** : palette de commandes — tapez « cpi », « bce », « cac »… pour retrouver
+  une info du fil, un indicateur, une édition archivée, ou lancer une action
+  (générer, vue terminal, mode papier, export). ↑↓ naviguer, Entrée ouvrir.
+- **📰 Mode papier** (bouton en haut à droite) : thème crème/serif pour relire
+  les éditions comme un journal. Re-cliquez pour revenir au thème terminal.
+- **▶ Écouter le briefing** (bouton dans l'édition) : lecture vocale du titre et de
+  l'essentiel via la synthèse du navigateur. Re-cliquez pour arrêter.
+- **📖 Lecture plein écran** (dans un article détaillé) : vue immersive ; un QR code
+  généré localement permet d'ouvrir la source sur votre téléphone.
+- **Mur de tuiles** : glissez-déposez les cartes de « Marchés en direct » pour les
+  réordonner — la disposition est mémorisée dans votre navigateur.
+
 ## Notifications sur le téléphone (ntfy, optionnel)
 
 L'appli peut vous prévenir sur votre téléphone quand l'édition échoue ou

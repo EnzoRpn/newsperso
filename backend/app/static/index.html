@@ -20,6 +20,7 @@
       <div id="status-pill" class="status-pill" title="Chargement…">
         <span class="dot"></span><span id="status-text">Chargement…</span>
       </div>
+      <button id="btn-paper" class="btn-ghost" title="Bascule le thème journal (fond crème, typographie serif)">📰 Mode papier</button>
       <button id="btn-terminal" class="btn-ghost" title="Bascule l'affichage plein écran façon terminal">🖥 Vue terminal</button>
       <button id="btn-generate" class="btn-primary">
         <span class="btn-label">Générer maintenant</span>
@@ -51,6 +52,7 @@
 
     <section id="content" class="content">
       <section id="agenda-today" class="agenda hidden" aria-label="Échéances du jour"></section>
+      <section id="day-timeline" class="day-timeline hidden" aria-label="Frise du jour"></section>
       <section id="tape" class="tape hidden" aria-label="Fil d'actualité en continu"></section>
       <section id="indicators-live" class="indicators hidden"></section>
       <div id="tape-search-wrap" class="tape-search hidden">
@@ -69,6 +71,15 @@
       <article id="edition" class="edition hidden"></article>
     </section>
   </main>
+
+  <div id="focus-overlay" class="focus-overlay hidden" role="dialog" aria-modal="true" aria-label="Lecture immersive"></div>
+  <div id="command-palette" class="command-palette hidden" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+    <div class="palette-box">
+      <input id="palette-input" type="search" placeholder="Rechercher une info, un indicateur, une action… (Ctrl+K)" autocomplete="off" />
+      <div id="palette-results" class="palette-results"></div>
+      <p class="palette-hint">↑↓ naviguer · Entrée ouvrir · Échap fermer</p>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import sqlite3
 import time
@@ -12,7 +13,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import FastAPI, HTTPException
+import qrcode
+import qrcode.image.svg
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -428,6 +431,21 @@ async def api_item_article(item_id: int) -> dict:
         raise HTTPException(status_code=502, detail=str(error)) from error
     update_item_article(config.db_path, item_id, article)
     return {"id": item_id, "article": article}
+
+
+@app.get("/api/qr")
+def api_qr(data: str = "") -> Response:
+    """QR code SVG généré 100 % localement (aucun service externe)."""
+    if not data.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="URL invalide")
+    if len(data) > 512:
+        raise HTTPException(status_code=400, detail="URL trop longue")
+    image = qrcode.make(
+        data, image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2
+    )
+    buffer = io.BytesIO()
+    image.save(buffer)
+    return Response(content=buffer.getvalue(), media_type="image/svg+xml")
 
 
 @app.get("/api/editions")

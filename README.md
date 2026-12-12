@@ -140,9 +140,27 @@ WantedBy=multi-user.target
   converties en heure de Paris, pastilles d'impact (rouge = fort, orange = moyen,
   gris = faible), consensus (prévision/valeur précédente) au survol. Actualisé avec le
   fil toutes les 20 minutes ; un échec du calendrier n'affecte jamais le reste.
-- **Carte de l'actualité** : dans chaque édition, carte du monde stylisée dont les
+- **Carte de l'actualité + radar du monde** : dans chaque édition, carte du monde stylisée dont les
   zones se colorent selon le nombre d'informations par région (infographie SVG locale,
-  légende par zone, disque marquant la France).
+  légende par zone, disque marquant la France), plus un **radar infographique** (boussole)
+  montrant l'intensité de la couverture par zone — on voit où le monde bouge en un coup d'œil.
+- **Frise du jour** : timeline horizontale des échéances économiques et des gros titres
+  corroborés, positionnés à leur heure (heure de Paris), avec marqueur « maintenant ».
+- **Comparateur d'éditions** : section « Ce qui a changé depuis hier » — nouveaux sujets
+  surlignés en vert, suites de l'actualité de la veille distinguées automatiquement
+  (similarité de titres, sans LLM).
+- **Briefing audio** : bouton « ▶ Écouter le briefing » dans l'édition — lit le titre et
+  l'essentiel à voix haute via la synthèse vocale du navigateur (100 % local, aucune clé).
+- **Mode Focus + QR code** : après avoir ouvert un article détaillé, « 📖 Lecture plein
+  écran » affiche une vue immersive serif ; un **QR code généré localement** (endpoint
+  `/api/qr`, aucun service externe) permet d'ouvrir la source sur votre téléphone d'un scan.
+- **Mode papier journal** : bouton « 📰 Mode papier » — thème crème, typographie serif,
+  pour relire les éditions comme un vrai quotidien. Mémorisé d'une visite à l'autre.
+- **Palette de commandes (Ctrl+K)** : recherche universelle au clavier — fil d'infos,
+  indicateurs, éditions archivées et actions rapides (générer, vue terminal, mode papier,
+  export). ↑↓ pour naviguer, Entrée pour ouvrir, Échap pour fermer.
+- **Mur de tuiles réarrangeable** : glissez-déposez les cartes de « Marchés en direct »
+  pour composer votre disposition ; l'ordre est mémorisé dans le navigateur.
 - **Vue terminal** : bouton « 🖥 Vue terminal » en haut à droite — affichage plein
   écran façon salle de marché (colonne latérale masquée, ruban + marchés + fil +
   calendrier en grille dense). L'état est mémorisé d'une visite à l'autre.

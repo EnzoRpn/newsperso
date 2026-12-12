@@ -431,6 +431,7 @@ function renderLiveIndicators(indicators) {
     zone.innerHTML = "";
     return;
   }
+  indicators = applyWallOrder(indicators);
   lastLiveIndicators = indicators;
   zone.classList.remove("hidden");
   const selected = chartSymbol
@@ -448,6 +449,7 @@ function renderLiveIndicators(indicators) {
       renderLiveIndicators(lastLiveIndicators);
     });
   });
+  attachWallDrag(zone);
   const close = zone.querySelector(".chart-close");
   if (close) {
     close.addEventListener("click", () => {
@@ -705,6 +707,7 @@ async function refreshTerminal() {
   renderLiveIndicators(indicators);
   renderCalendar(events);
   renderAgendaToday(events);
+  renderDayTimeline(events, tape);
 }
 
 function barsHtml(rows, colorOf) {
@@ -876,6 +879,7 @@ function renderEdition(edition) {
     <header class="edition-header">
       <p class="edition-date">${esc(frenchDate(edition.edition_date))}</p>
       <h1 class="edition-headline">${esc(edition.headline)}</h1>
+      <button class="btn-ghost btn-listen" type="button" title="Écouter le briefing (synthèse vocale locale du navigateur)">▶ Écouter le briefing</button>
       <p class="expand-hint">Cliquez sur un titre pour afficher l’article détaillé.</p>
     </header>
     <nav class="region-tabs" aria-label="Filtrer par zone">${regionTabs}</nav>
@@ -892,7 +896,9 @@ function renderEdition(edition) {
     </div>
     ${agendaHtml(edition.economic_agenda)}
     ${worldMapHtml(edition.items)}
+    ${worldRadarHtml(edition.items)}
     ${indicatorsHtml(edition.indicators)}
+    <div id="edition-diff" class="edition-diff"></div>
     <div class="essential">
       <h3>L'essentiel</h3>
       <ol>${essentialItems}</ol>
@@ -926,6 +932,10 @@ function renderEdition(edition) {
       renderEdition(lastEdition);
     });
   });
+  container.querySelectorAll(".btn-listen").forEach((el) => {
+    el.addEventListener("click", () => toggleBriefing(edition));
+  });
+  loadEditionDiff(edition);
 }
 
 async function toggleArticle(itemId, edition) {
@@ -939,6 +949,7 @@ async function toggleArticle(itemId, edition) {
   detail.classList.remove("hidden");
   if (item.article) {
     renderArticle(detail, item.article);
+    attachFocusButton(detail, item);
     return;
   }
   detail.innerHTML =
@@ -947,6 +958,7 @@ async function toggleArticle(itemId, edition) {
     const result = await api(`/api/items/${itemId}/article`, { method: "POST" });
     item.article = result.article;
     renderArticle(detail, result.article);
+    attachFocusButton(detail, item);
   } catch (e) {
     detail.innerHTML = `<p class="article-error">Impossible de rédiger l’article : ${esc(e.message)}</p>`;
   }
@@ -958,6 +970,340 @@ function renderArticle(detail, article) {
     .filter((paragraph) => paragraph.trim())
     .map((paragraph) => `<p>${esc(paragraph.trim())}</p>`)
     .join("");
+}
+
+/* ---------- Lecture immersive plein écran + QR vers le téléphone ---------- */
+
+function openFocus(item) {
+  const overlay = document.getElementById("focus-overlay");
+  if (!overlay) return;
+  const paragraphs = String(item.article || "")
+    .split(/\n{2,}/)
+    .filter((paragraph) => paragraph.trim())
+    .map((paragraph) => `<p>${esc(paragraph.trim())}</p>`)
+    .join("");
+  const qr =
+    item.source_url && item.source_url.startsWith("http")
+      ? `<div class="focus-qr">
+          <img src="/api/qr?data=${encodeURIComponent(item.source_url)}" alt="QR code vers la source" width="120" height="120" />
+          <span>Scannez pour lire la source sur votre téléphone</span>
+        </div>`
+      : "";
+  overlay.innerHTML = `<article class="focus-article">
+      <button class="focus-close" type="button" title="Fermer (Échap)">✕</button>
+      <span class="region-badge">${esc(item.region || "Monde")}</span>
+      <h1>${esc(item.title)}</h1>
+      <p class="focus-meta">${esc(item.source_name || "")}${
+        lastEdition ? ` · ${esc(frenchDate(lastEdition.edition_date))}` : ""
+      }</p>
+      <div class="focus-body">${paragraphs}</div>
+      ${qr}
+      <p class="source-line">Source : ${
+        item.source_url
+          ? `<a href="${esc(item.source_url)}" target="_blank" rel="noopener noreferrer">${esc(item.source_name || item.source_url)}</a>`
+          : esc(item.source_name || "source inconnue")
+      }</p>
+    </article>`;
+  overlay.classList.remove("hidden");
+  document.body.classList.add("focus-open");
+  const closeBtn = overlay.querySelector(".focus-close");
+  if (closeBtn) closeBtn.addEventListener("click", closeFocus);
+}
+
+function closeFocus() {
+  const overlay = document.getElementById("focus-overlay");
+  if (!overlay) return;
+  overlay.classList.add("hidden");
+  overlay.innerHTML = "";
+  document.body.classList.remove("focus-open");
+}
+
+function attachFocusButton(detail, item) {
+  if (!item.article) return;
+  const button = document.createElement("button");
+  button.className = "btn-ghost btn-focus";
+  button.type = "button";
+  button.textContent = "📖 Lecture plein écran";
+  button.addEventListener("click", () => openFocus(item));
+  detail.appendChild(button);
+}
+
+/* ---------- Briefing audio (synthèse vocale locale du navigateur) ---------- */
+
+function briefingText(edition) {
+  const parts = [edition.headline];
+  for (const point of (edition.essential || []).slice(0, 4)) parts.push(point);
+  return parts.join(". ");
+}
+
+function toggleBriefing(edition) {
+  if (!("speechSynthesis" in window)) {
+    showBanner("La synthèse vocale n'est pas disponible dans ce navigateur.", "error");
+    return;
+  }
+  if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+    window.speechSynthesis.cancel();
+    return;
+  }
+  const utterance = new SpeechSynthesisUtterance(briefingText(edition));
+  utterance.lang = "fr-FR";
+  utterance.rate = 1.02;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+}
+
+/* ---------- Radar de l'actualité mondiale ---------- */
+
+function worldRadarHtml(items) {
+  if (!items || !items.length) return "";
+  const counts = new Map();
+  for (const item of items) {
+    const region = item.region || "Monde";
+    counts.set(region, (counts.get(region) || 0) + 1);
+  }
+  const regions = REGION_ORDER.filter((region) => counts.has(region));
+  if (regions.length < 3) return "";
+  const max = Math.max(...regions.map((region) => counts.get(region)));
+  const cx = 160;
+  const cy = 160;
+  const radiusMax = 104;
+  const radiusMin = 28;
+  const angleOf = (index) => (Math.PI * 2 * index) / regions.length - Math.PI / 2;
+  const pointAt = (index, radius) => [
+    cx + radius * Math.cos(angleOf(index)),
+    cy + radius * Math.sin(angleOf(index)),
+  ];
+  const axes = regions
+    .map((region, index) => {
+      const [x, y] = pointAt(index, radiusMax);
+      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="radar-axis" />`;
+    })
+    .join("");
+  const vertices = regions
+    .map((region, index) => {
+      const intensity = (counts.get(region) || 0) / max;
+      const [x, y] = pointAt(index, radiusMin + intensity * (radiusMax - radiusMin));
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  const labels = regions
+    .map((region, index) => {
+      const [x, y] = pointAt(index, radiusMax + 24);
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="radar-label" text-anchor="middle" dominant-baseline="middle">${esc(region)} · ${counts.get(region)}</text>`;
+    })
+    .join("");
+  return `<section class="radar panel-block">
+      <div class="indicators-head">
+        <h3>Radar de l'actualité mondiale</h3>
+        <p>Intensité de la couverture par zone — plus le rayon est grand, plus la zone est présente aujourd'hui.</p>
+      </div>
+      <svg class="radar-svg" viewBox="0 0 320 320" role="img" aria-label="Radar de couverture par zone">
+        ${axes}
+        <polygon points="${vertices}" class="radar-area" />
+        ${labels}
+      </svg>
+    </section>`;
+}
+
+/* ---------- Comparateur d'éditions : ce qui a changé depuis hier ---------- */
+
+function foldText(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function titleSimilarity(a, b) {
+  const wordsA = new Set(foldText(a).split(/[^a-z0-9]+/).filter(Boolean));
+  const wordsB = new Set(foldText(b).split(/[^a-z0-9]+/).filter(Boolean));
+  if (!wordsA.size || !wordsB.size) return 0;
+  let shared = 0;
+  for (const word of wordsA) if (wordsB.has(word)) shared += 1;
+  return shared / Math.min(wordsA.size, wordsB.size);
+}
+
+let diffLoadedFor = null;
+
+async function loadEditionDiff(edition) {
+  const zone = document.getElementById("edition-diff");
+  if (!zone || !edition || !edition.items || !edition.items.length) return;
+  if (diffLoadedFor === edition.id) return;
+  diffLoadedFor = edition.id;
+  try {
+    const all = await api("/api/editions");
+    const previous = (all || []).find(
+      (entry) => entry.edition_date < edition.edition_date
+    );
+    if (!previous) return;
+    const prev = await api(`/api/editions/${previous.id}`);
+    const prevTitles = (prev.items || []).map((item) => item.title);
+    const fresh = [];
+    const ongoing = [];
+    for (const item of edition.items) {
+      const known = prevTitles.some(
+        (title) => titleSimilarity(item.title, title) >= 0.6
+      );
+      (known ? ongoing : fresh).push(item);
+    }
+    const chip = (item) =>
+      `<span class="diff-chip" title="${esc(item.title)}"><b>${esc(item.region || "Monde")}</b> ${esc(
+        item.title.length > 64 ? `${item.title.slice(0, 64)}…` : item.title
+      )}</span>`;
+    const group = (title, list, extraClass) =>
+      list.length
+        ? `<div class="diff-group ${extraClass}"><h4>${title} <span class="tab-count">${list.length}</span></h4><div class="diff-chips">${list
+            .slice(0, 6)
+            .map(chip)
+            .join("")}${
+            list.length > 6 ? `<span class="diff-more">+${list.length - 6} autres</span>` : ""
+          }</div></div>`
+        : "";
+    zone.innerHTML = `<section class="edition-diff panel-block">
+        <div class="indicators-head">
+          <h3>Ce qui a changé depuis hier</h3>
+          <p>Comparaison automatique avec l'édition du ${esc(frenchDate(previous.edition_date))} — titres proches (mêmes mots-clés) considérés comme la suite d'une histoire.</p>
+        </div>
+        ${group("Nouveaux aujourd'hui", fresh, "diff-fresh")}
+        ${group("Suite de l'actualité d'hier", ongoing, "diff-ongoing")}
+      </section>`;
+  } catch (e) {
+    zone.innerHTML = "";
+  }
+}
+
+/* ---------- Frise du jour (échéances + gros titres à leur heure) ---------- */
+
+function parisHourFraction(iso) {
+  const when = new Date(iso);
+  if (isNaN(when)) return null;
+  const parts = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(when);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
+  if (!isFinite(hour) || !isFinite(minute)) return null;
+  return (hour + minute / 60) / 24;
+}
+
+function renderDayTimeline(events, tape) {
+  const zone = document.getElementById("day-timeline");
+  if (!zone) return;
+  const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+  const dayEvents = (events || []).filter(
+    (event) => event.datetime_iso && parisDayKey(event.datetime_iso) === today
+  );
+  const bigNews = (tape || []).filter(
+    (item) =>
+      (item.sources_count || 1) >= 2 &&
+      item.published_at &&
+      parisDayKey(item.published_at) === today
+  );
+  if (!dayEvents.length && !bigNews.length) {
+    zone.classList.add("hidden");
+    zone.innerHTML = "";
+    return;
+  }
+  const marks = [];
+  for (let hour = 0; hour <= 24; hour += 3) {
+    marks.push(
+      `<span class="tl-mark" style="left:${((hour / 24) * 100).toFixed(2)}%">${String(hour % 24).padStart(2, "0")}h</span>`
+    );
+  }
+  const nowFraction = parisHourFraction(new Date().toISOString());
+  const eventDots = dayEvents
+    .map((event) => {
+      const fraction = parisHourFraction(event.datetime_iso);
+      if (fraction === null) return "";
+      return `<span class="tl-dot tl-event impact-${impactClass(event.impact)}" style="left:${(fraction * 100).toFixed(2)}%" title="${esc(eventTime(event))} · ${esc(event.title)} (${esc(event.country)})"></span>`;
+    })
+    .join("");
+  const newsDots = bigNews
+    .slice(0, 40)
+    .map((item) => {
+      const fraction = parisHourFraction(item.published_at);
+      if (fraction === null) return "";
+      return `<span class="tl-dot tl-news" style="left:${(fraction * 100).toFixed(2)}%" title="${esc(item.title)} — ${esc(item.source)} (×${esc(String(item.sources_count || 1))})"></span>`;
+    })
+    .join("");
+  zone.classList.remove("hidden");
+  zone.innerHTML = `<div class="indicators-head">
+      <h3>Frise du jour</h3>
+      <p>Échéances économiques et gros titres repris par plusieurs rédactions, positionnés à leur heure — heure de Paris.</p>
+    </div>
+    <div class="tl-track">
+      ${marks.join("")}
+      <span class="tl-now" style="left:${(((nowFraction ?? 0.5) * 100)).toFixed(2)}%" title="Maintenant"></span>
+      <span class="tl-lane">${eventDots}</span>
+      <span class="tl-lane tl-lane-news">${newsDots}</span>
+    </div>
+    <p class="tl-legend"><span class="tl-dot tl-event impact-high"></span> échéance éco &nbsp;·&nbsp; <span class="tl-dot tl-news"></span> titre corroboré</p>`;
+}
+
+/* ---------- Mur de tuiles : réarrangement drag & drop persisté ---------- */
+
+const WALL_ORDER_KEY = "newsperso-wall-order";
+let draggedCard = null;
+
+function wallOrder() {
+  try {
+    return JSON.parse(localStorage.getItem(WALL_ORDER_KEY) || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveWallOrder(symbols) {
+  try {
+    localStorage.setItem(WALL_ORDER_KEY, JSON.stringify(symbols));
+  } catch (e) {
+    /* stockage indisponible */
+  }
+}
+
+function applyWallOrder(indicators) {
+  const order = wallOrder();
+  if (!order || !order.length) return indicators;
+  const rank = new Map(order.map((symbol, index) => [symbol, index]));
+  return [...indicators].sort(
+    (a, b) =>
+      (rank.has(a.symbol) ? rank.get(a.symbol) : Number.MAX_SAFE_INTEGER) -
+      (rank.has(b.symbol) ? rank.get(b.symbol) : Number.MAX_SAFE_INTEGER)
+  );
+}
+
+function attachWallDrag(zone) {
+  zone.querySelectorAll(".indicator-card").forEach((card) => {
+    card.draggable = true;
+    card.addEventListener("dragstart", (event) => {
+      draggedCard = card.dataset.symbol;
+      card.classList.add("dragging");
+      if (event.dataTransfer) event.dataTransfer.setData("text/plain", draggedCard);
+    });
+    card.addEventListener("dragend", () => card.classList.remove("dragging"));
+    card.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      card.classList.add("drag-over");
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
+    card.addEventListener("drop", (event) => {
+      event.preventDefault();
+      card.classList.remove("drag-over");
+      const from = draggedCard;
+      const to = card.dataset.symbol;
+      if (!from || !to || from === to) return;
+      const symbols = lastLiveIndicators.map((indicator) => indicator.symbol);
+      const fromIndex = symbols.indexOf(from);
+      const toIndex = symbols.indexOf(to);
+      if (fromIndex < 0 || toIndex < 0) return;
+      symbols.splice(toIndex, 0, symbols.splice(fromIndex, 1)[0]);
+      saveWallOrder(symbols);
+      renderLiveIndicators(lastLiveIndicators);
+    });
+  });
 }
 
 /* ---------- Recherche ---------- */
@@ -1065,6 +1411,184 @@ if (tapeSearchInput) {
     renderTapeList(lastTape);
   });
 }
+
+/* ---------- Mode papier journal (thème crème / serif) ---------- */
+
+const paperBtn = document.getElementById("btn-paper");
+
+function setPaperMode(on) {
+  document.body.classList.toggle("paper-mode", on);
+  if (paperBtn) {
+    paperBtn.textContent = on ? "🖥 Mode terminal" : "📰 Mode papier";
+  }
+  try {
+    localStorage.setItem("newsperso-paper", on ? "1" : "0");
+  } catch (e) {
+    /* stockage indisponible */
+  }
+}
+
+if (paperBtn) {
+  paperBtn.addEventListener("click", () =>
+    setPaperMode(!document.body.classList.contains("paper-mode"))
+  );
+  try {
+    if (localStorage.getItem("newsperso-paper") === "1") setPaperMode(true);
+  } catch (e) {
+    /* stockage indisponible */
+  }
+}
+
+/* ---------- Palette de commandes (Ctrl+K) ---------- */
+
+const palette = document.getElementById("command-palette");
+const paletteInput = document.getElementById("palette-input");
+const paletteResults = document.getElementById("palette-results");
+let paletteOpen = false;
+let paletteIndex = 0;
+
+function paletteItems(query) {
+  const needle = foldText(query);
+  const matches = (text) => !needle || foldText(text).includes(needle);
+  const entries = [];
+  const actions = [
+    { icon: "⚡", label: "Générer l'édition maintenant", type: "action", run: () => generate() },
+    { icon: "🖥", label: "Basculer la vue terminal", type: "action", run: () => terminalBtn.click() },
+    { icon: "📰", label: "Basculer le mode papier journal", type: "action", run: () => paperBtn.click() },
+  ];
+  if (lastEdition) {
+    actions.push({
+      icon: "⬇",
+      label: "Exporter l'édition en Markdown",
+      type: "action",
+      run: () => {
+        window.location.href = `/api/editions/${lastEdition.id}/export.md`;
+      },
+    });
+  }
+  for (const action of actions) {
+    if (matches(action.label)) entries.push(action);
+  }
+  for (const indicator of lastLiveIndicators || []) {
+    const label = `${indicator.label} — ${formatIndicatorValue(indicator)}`;
+    if (matches(label)) {
+      entries.push({
+        icon: "📈",
+        label,
+        type: "indicateur",
+        run: () => {
+          chartSymbol = indicator.symbol;
+          renderLiveIndicators(lastLiveIndicators);
+          const live = document.getElementById("indicators-live");
+          if (live && live.scrollIntoView) live.scrollIntoView({ behavior: "smooth" });
+        },
+      });
+    }
+  }
+  for (const item of (lastTape || []).slice(0, 200)) {
+    if (matches(item.title)) {
+      entries.push({
+        icon: "🔗",
+        label: item.title,
+        type: item.source || "fil",
+        run: () => window.open(item.url, "_blank", "noopener"),
+      });
+    }
+  }
+  for (const entry of editions || []) {
+    if (matches(entry.headline || "")) {
+      entries.push({
+        icon: "🗞",
+        label: `${frenchDate(entry.edition_date)} — ${entry.headline}`,
+        type: "édition",
+        run: () => selectEdition(entry.id),
+      });
+    }
+  }
+  return entries.slice(0, 9);
+}
+
+function renderPalette(query) {
+  if (!paletteResults) return;
+  const items = paletteItems(query);
+  paletteResults.innerHTML =
+    items
+      .map(
+        (item, index) => `<button class="palette-item${index === paletteIndex ? " active" : ""}" data-index="${index}" type="button">
+            <span class="palette-icon">${esc(item.icon)}</span>
+            <span class="palette-label">${esc(item.label)}</span>
+            <span class="palette-type">${esc(item.type || "")}</span>
+          </button>`
+      )
+      .join("") || '<p class="search-empty">Aucun résultat.</p>';
+  paletteResults.querySelectorAll(".palette-item").forEach((button) => {
+    button.addEventListener("click", () => {
+      runPaletteItem(items[Number(button.dataset.index)]);
+    });
+  });
+}
+
+function runPaletteItem(item) {
+  closePalette();
+  if (item && item.run) item.run();
+}
+
+function openPalette() {
+  if (!palette) return;
+  paletteOpen = true;
+  paletteIndex = 0;
+  palette.classList.remove("hidden");
+  if (paletteInput) {
+    paletteInput.value = "";
+    paletteInput.focus();
+  }
+  renderPalette("");
+}
+
+function closePalette() {
+  paletteOpen = false;
+  if (palette) palette.classList.add("hidden");
+}
+
+if (paletteInput) {
+  paletteInput.addEventListener("input", () => {
+    paletteIndex = 0;
+    renderPalette(paletteInput.value);
+  });
+}
+if (palette) {
+  palette.addEventListener("click", (event) => {
+    if (event.target === palette) closePalette();
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === "k") {
+    event.preventDefault();
+    if (paletteOpen) closePalette();
+    else openPalette();
+    return;
+  }
+  if (event.key === "Escape") {
+    if (paletteOpen) closePalette();
+    closeFocus();
+    return;
+  }
+  if (!paletteOpen) return;
+  const items = paletteItems(paletteInput ? paletteInput.value : "");
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    paletteIndex = Math.min(paletteIndex + 1, Math.max(0, items.length - 1));
+    renderPalette(paletteInput ? paletteInput.value : "");
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    paletteIndex = Math.max(paletteIndex - 1, 0);
+    renderPalette(paletteInput ? paletteInput.value : "");
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    runPaletteItem(items[paletteIndex]);
+  }
+});
 
 refreshStatus().then(refreshEditions).then(refreshErrors);
 refreshTerminal();
