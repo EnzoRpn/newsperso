@@ -404,6 +404,7 @@ const TAPE_TABS = ["Tous", "Éco", "Marchés", "Géopolitique", "Monde"];
 let tapeFilter = "Tous";
 let tapeQuery = "";
 let lastTape = [];
+let lastCalendarEvents = [];
 let chartSymbol = null;
 let lastLiveIndicators = [];
 
@@ -454,8 +455,10 @@ function renderLiveIndicators(indicators) {
       <p>Changes (Banque centrale européenne), indices et matières premières — actualisation automatique chaque minute. Cliquez sur une carte pour le graphique sur un mois.</p>
     </div>
     ${selected ? chartDetailHtml(selected) : ""}
-    ${indicatorsGrid(indicators)}`;
+    ${indicatorsGrid(indicators)}
+    <div id="watchlist-box" class="watchlist-box"></div>`;
   animateIndicatorValues(zone);
+  renderWatchlistForm(zone.querySelector("#watchlist-box"));
   zone.querySelectorAll(".indicator-card").forEach((el) => {
     el.addEventListener("click", () => {
       chartSymbol = chartSymbol === el.dataset.symbol ? null : el.dataset.symbol;
@@ -510,13 +513,13 @@ function renderTapeList(items) {
   const entries = ranked
     .slice(0, 30)
     .map(
-      (item) => `<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
+      (item) => `<li class="tape-entry${isFavorite(item.url) ? " fav-on" : ""}"><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
           <span class="tape-source">${esc(item.source)}</span>
           <span class="tape-title">${esc(item.title)}</span>
           ${(item.sources_count || 1) > 1 ? `<span class="tape-x" title="Repris par ${esc(String(item.sources_count))} rédactions">×${esc(String(item.sources_count))}</span>` : ""}
           <span class="tape-cat">${esc(item.category || "Monde")}</span>
           <span class="tape-time">${esc(relativeTime(item.published_at))}</span>
-        </a></li>`
+        </a><button class="fav-btn" type="button" data-fav="${esc(item.url)}" title="${isFavorite(item.url) ? "Retirer des favoris" : "À lire plus tard (favoris)"}">★</button></li>`
     )
     .join("");
   zone.innerHTML = `<div class="indicators-head">
@@ -531,6 +534,13 @@ function renderTapeList(items) {
     el.addEventListener("click", () => {
       tapeFilter = el.dataset.cat;
       renderTapeList(lastTape);
+    });
+  });
+  zone.querySelectorAll(".fav-btn").forEach((btn) => {
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      const item = (lastTape || []).find((row) => row.url === btn.dataset.fav);
+      toggleFavorite(btn.dataset.fav, item ? item.title : btn.dataset.fav, item ? item.source : "");
     });
   });
 }
@@ -729,6 +739,11 @@ async function refreshTerminal() {
   renderCalendar(events);
   renderAgendaToday(events);
   renderDayTimeline(events, tape);
+  lastCalendarEvents = events;
+  renderGlobe();
+  checkWatchlist(indicators);
+  checkHighEventNotifications(events);
+  void checkEditionNotification();
 }
 
 function barsHtml(rows, colorOf) {
@@ -938,6 +953,7 @@ function renderEdition(edition) {
              navigation déclenchée par un clic utilisateur (un window.open avec
              chaîne de features peut être traité en pop-up et bloqué) -->
         <a class="btn-ghost" href="/api/editions/${edition.id}/print" target="_blank" rel="noopener" title="Ouvre la version imprimable dans un nouvel onglet (PDF via Ctrl+P → « Enregistrer au format PDF »)">🖨 Ouvrir en PDF</a>
+        <button class="btn-ghost btn-story" type="button" title="Feuilleter l'édition un sujet à la fois (flèches ← →, Échap pour quitter)">🎞 Mode récit</button>
         <a href="/api/editions/${edition.id}/export.md" download>
           <button class="btn-ghost">Exporter en Markdown</button>
         </a>
@@ -962,7 +978,11 @@ function renderEdition(edition) {
   container.querySelectorAll(".btn-listen").forEach((el) => {
     el.addEventListener("click", () => toggleBriefing(edition));
   });
+  container.querySelectorAll(".btn-story").forEach((el) => {
+    el.addEventListener("click", () => openStoryMode(0));
+  });
   loadEditionDiff(edition);
+  renderGlobe();
 }
 
 async function toggleArticle(itemId, edition) {
@@ -1562,7 +1582,17 @@ function paletteItems(query) {
     { icon: "⚡", label: "Générer l'édition maintenant", type: "action", run: () => generate() },
     { icon: "🖥", label: "Basculer la vue terminal", type: "action", run: () => terminalBtn.click() },
     { icon: "📰", label: "Basculer le mode papier journal", type: "action", run: () => paperBtn.click() },
+    { icon: "📺", label: "Mode TV plein écran (rotation automatique)", type: "action", run: () => enterTvMode() },
+    { icon: "🔔", label: "Activer les notifications navigateur", type: "action", run: () => requestNotifyPermission() },
   ];
+  if (lastEdition) {
+    actions.push({
+      icon: "🎞",
+      label: "Lire l'édition en mode récit",
+      type: "action",
+      run: () => openStoryMode(0),
+    });
+  }
   if (lastEdition) {
     actions.push({
       icon: "⬇",
@@ -1680,7 +1710,21 @@ document.addEventListener("keydown", (event) => {
     if (paletteOpen) closePalette();
     closeFocus();
     closeErrorReport();
+    exitTvMode();
+    closeStory();
     return;
+  }
+  if (storyOverlay && !storyOverlay.classList.contains("hidden")) {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      storyStep(1);
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      storyStep(-1);
+      return;
+    }
   }
   if (!paletteOpen) return;
   const items = paletteItems(paletteInput ? paletteInput.value : "");
@@ -1780,3 +1824,617 @@ setInterval(tickClock, 1000);
 setAmbiance();
 setInterval(setAmbiance, 600000);
 observeReveals();
+
+/* ═══════════════ Globe 3D, mode TV, mode récit, favoris, notifications, watchlist ═══════════════ */
+
+/* ---------- Globe 3D des actualités (canvas, orthographique) ---------- */
+
+const GLOBE_POINTS = {
+  "France": { lat: 46.6, lon: 2.4 },
+  "Europe": { lat: 50.0, lon: 14.0 },
+  "Afrique": { lat: 2.0, lon: 20.0 },
+  "Asie": { lat: 34.0, lon: 105.0 },
+  "Océanie": { lat: -25.0, lon: 134.0 },
+  "Amériques": { lat: -8.0, lon: -60.0 },
+};
+let globeRotation = -0.6;
+let globeRaf = null;
+let globePaused = false;
+
+function globeCounts() {
+  const source = (lastEdition && lastEdition.items) || [];
+  const counts = new Map();
+  for (const item of source) {
+    const region = item.region || "Monde";
+    if (!GLOBE_POINTS[region]) continue;
+    counts.set(region, (counts.get(region) || 0) + 1);
+  }
+  return counts;
+}
+
+function renderGlobe() {
+  const panel = document.getElementById("globe-panel");
+  const canvas = document.getElementById("world-globe");
+  if (!panel || !canvas) return;
+  const counts = globeCounts();
+  let total = 0;
+  for (const count of counts.values()) total += count;
+  if (!total) {
+    panel.classList.add("hidden");
+    return;
+  }
+  panel.classList.remove("hidden");
+  const max = Math.max(1, ...counts.values());
+  const legendZone = document.getElementById("globe-legend");
+  if (legendZone) {
+    legendZone.innerHTML = Object.keys(GLOBE_POINTS)
+      .map((region) => {
+        const count = counts.get(region) || 0;
+        return `<li class="${count ? "globe-on" : "globe-off"}" data-globe-region="${esc(region)}" title="Filtrer l'édition sur ${esc(region)}">${esc(region)} <span class="map-count">${count}</span></li>`;
+      })
+      .join("");
+    legendZone.querySelectorAll(".globe-on").forEach((el) => {
+      el.addEventListener("click", () => {
+        regionFilter = el.dataset.globeRegion;
+        renderEdition(lastEdition);
+      });
+    });
+  }
+  // Le harnais de test Node n'a pas de canvas 2D : on s'arrête après la légende.
+  if (typeof canvas.getContext !== "function") return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || typeof ctx.clearRect !== "function") return;
+  if (typeof requestAnimationFrame !== "function") return;
+  const width = Number(canvas.width) || 360;
+  const height = Number(canvas.height) || 360;
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = Math.min(cx, cy) - 6;
+  const rad = Math.PI / 180;
+  let hitPoints = [];
+
+  function project(lat, lon) {
+    const lonR = lon * rad + globeRotation;
+    const latR = lat * rad;
+    return {
+      x: cx + Math.cos(latR) * Math.sin(lonR) * radius,
+      y: cy - Math.sin(latR) * radius,
+      z: Math.cos(latR) * Math.cos(lonR),
+    };
+  }
+
+  function strokeFront(points) {
+    let started = false;
+    ctx.beginPath();
+    for (const point of points) {
+      if (point.z <= 0) {
+        started = false;
+        continue;
+      }
+      if (!started) {
+        ctx.moveTo(point.x, point.y);
+        started = true;
+      } else {
+        ctx.lineTo(point.x, point.y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(34,211,238,0.55)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    if (typeof ctx.createRadialGradient === "function") {
+      const glow = ctx.createRadialGradient(cx, cy, radius * 0.2, cx, cy, radius);
+      glow.addColorStop(0, "rgba(34,211,238,0.12)");
+      glow.addColorStop(1, "rgba(7,11,19,0)");
+      ctx.fillStyle = glow;
+      ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(159,176,200,0.22)";
+    ctx.lineWidth = 0.6;
+    for (let lon = -180; lon < 180; lon += 30) {
+      const line = [];
+      for (let lat = -90; lat <= 90; lat += 6) line.push(project(lat, lon));
+      strokeFront(line);
+    }
+    for (let lat = -60; lat <= 60; lat += 30) {
+      const line = [];
+      for (let lon = -180; lon <= 180; lon += 6) line.push(project(lat, lon));
+      strokeFront(line);
+    }
+    hitPoints = [];
+    const pulseT = Date.now() / 1000;
+    for (const [region, coords] of Object.entries(GLOBE_POINTS)) {
+      const count = counts.get(region) || 0;
+      if (!count) continue;
+      const point = project(coords.lat, coords.lon);
+      if (point.z <= 0) continue;
+      const pulse = 1 + 0.25 * Math.sin(pulseT * 2 + coords.lon);
+      const dot = (2.5 + 4.5 * (count / max)) * pulse;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, dot, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(232,176,75,0.85)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, dot + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(232,176,75,0.35)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      hitPoints.push({ region, x: point.x, y: point.y, radius: dot });
+    }
+  }
+
+  function loop() {
+    if (!globePaused) globeRotation += 0.0025;
+    draw();
+    globeRaf = requestAnimationFrame(loop);
+  }
+
+  if (!canvas.dataset.globeWired) {
+    canvas.dataset.globeWired = "1";
+    canvas.addEventListener("mouseenter", () => { globePaused = true; });
+    canvas.addEventListener("mouseleave", () => { globePaused = false; });
+    canvas.addEventListener("click", (event) => {
+      if (!hitPoints.length) return;
+      const rect = typeof canvas.getBoundingClientRect === "function"
+        ? canvas.getBoundingClientRect()
+        : { left: 0, top: 0 };
+      const mx = event.clientX - rect.left;
+      const my = event.clientY - rect.top;
+      let best = null;
+      for (const point of hitPoints) {
+        const dist = (mx - point.x) ** 2 + (my - point.y) ** 2;
+        if (dist <= (point.radius + 12) ** 2 && (!best || dist < best.dist)) {
+          best = { region: point.region, dist };
+        }
+      }
+      if (best) {
+        regionFilter = best.region;
+        renderEdition(lastEdition);
+      }
+    });
+  }
+  if (globeRaf !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(globeRaf);
+  }
+  loop();
+}
+
+/* ---------- Mode TV / écran de veille ---------- */
+
+const tvOverlay = document.getElementById("tv-overlay");
+const tvBtn = document.getElementById("btn-tv");
+let tvTimer = null;
+let tvSlideIndex = 0;
+
+function tvSlides() {
+  const slides = [];
+  const now = new Date();
+  slides.push({
+    kind: "horloge",
+    html: `<p class="tv-kicker">${esc(now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</p>
+      <p class="tv-clock">${esc(now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))}</p>
+      <p class="tv-headline">${esc(lastEdition && lastEdition.headline ? lastEdition.headline : "newsperso — l'observatoire du monde")}</p>`,
+  });
+  if (lastLiveIndicators && lastLiveIndicators.length) {
+    slides.push({
+      kind: "marchés",
+      html: `<h2 class="tv-title">Marchés en direct</h2><div class="indicators-grid">${indicatorsGrid(lastLiveIndicators)}</div>`,
+    });
+  }
+  if (lastTape && lastTape.length) {
+    const rows = lastTape
+      .slice(0, 12)
+      .map((item) => `<li><span class="tape-source">${esc(item.source)}</span> ${esc(item.title)}</li>`)
+      .join("");
+    slides.push({ kind: "fil", html: `<h2 class="tv-title">Fil marchés &amp; monde</h2><ul class="tv-tape">${rows}</ul>` });
+  }
+  if (lastCalendarEvents && lastCalendarEvents.length) {
+    const rows = lastCalendarEvents
+      .filter((event) => impactClass(event.impact) === "high")
+      .slice(0, 8)
+      .map(
+        (event) =>
+          `<li><span class="impact impact-high">${esc(event.impact || "High")}</span><span class="event-when">${esc(eventTime(event))}</span><span class="event-country">${esc(event.country)}</span> ${esc(event.title)}</li>`
+      )
+      .join("");
+    if (rows) {
+      slides.push({ kind: "échéances", html: `<h2 class="tv-title">Échéances économiques</h2><ul class="tv-agenda">${rows}</ul>` });
+    }
+  }
+  return slides;
+}
+
+function renderTvSlide() {
+  if (!tvOverlay) return;
+  const slides = tvSlides();
+  if (!slides.length) return;
+  if (tvSlideIndex >= slides.length) tvSlideIndex = 0;
+  const slide = slides[tvSlideIndex];
+  tvOverlay.innerHTML = `<p class="tv-counter">${tvSlideIndex + 1} / ${slides.length} · ${esc(slide.kind)}</p>
+    <div class="tv-slide">${slide.html}</div>
+    <p class="tv-hint">Échap pour quitter · rotation automatique toutes les 15 s</p>`;
+}
+
+function enterTvMode() {
+  if (!tvOverlay) return;
+  if (!tvSlides().length) {
+    showBanner("Mode TV : aucune donnée à afficher pour l'instant.", "info");
+    return;
+  }
+  tvOverlay.classList.remove("hidden");
+  if (document.body && document.body.classList) document.body.classList.add("tv-open");
+  tvSlideIndex = 0;
+  renderTvSlide();
+  if (tvTimer !== null) clearInterval(tvTimer);
+  tvTimer = setInterval(() => {
+    tvSlideIndex += 1;
+    renderTvSlide();
+  }, 15000);
+}
+
+function exitTvMode() {
+  if (tvTimer !== null) {
+    clearInterval(tvTimer);
+    tvTimer = null;
+  }
+  if (tvOverlay) tvOverlay.classList.add("hidden");
+  if (document.body && document.body.classList) document.body.classList.remove("tv-open");
+}
+
+if (tvBtn) {
+  tvBtn.addEventListener("click", () => {
+    if (tvOverlay && !tvOverlay.classList.contains("hidden")) exitTvMode();
+    else enterTvMode();
+  });
+}
+
+/* ---------- Mode récit : un sujet à la fois ---------- */
+
+const storyOverlay = document.getElementById("story-overlay");
+let storyIndex = 0;
+
+function openStoryMode(index) {
+  if (!storyOverlay) return;
+  if (!lastEdition || !lastEdition.items || !lastEdition.items.length) {
+    showBanner("Mode récit : générez d'abord une édition.", "info");
+    return;
+  }
+  storyIndex = Math.max(0, Math.min(index || 0, lastEdition.items.length - 1));
+  if (document.body && document.body.classList) document.body.classList.add("story-open");
+  storyOverlay.classList.remove("hidden");
+  renderStory();
+}
+
+function renderStory() {
+  if (!storyOverlay || !lastEdition) return;
+  const items = lastEdition.items;
+  const item = items[storyIndex];
+  if (!item) {
+    closeStory();
+    return;
+  }
+  const color = topicColor(normalizeTopic(item.topic));
+  const dots = items
+    .map((_, i) => `<span class="story-dot${i === storyIndex ? " on" : ""}"></span>`)
+    .join("");
+  const paragraphs = String(item.summary || "")
+    .split(/\n{2,}/)
+    .filter((paragraph) => paragraph.trim())
+    .map((paragraph) => `<p>${esc(paragraph.trim())}</p>`)
+    .join("");
+  storyOverlay.innerHTML = `
+    <header class="story-top">
+      <span class="region-badge" style="border-color:${color};color:${color}">${esc(item.region || "Monde")}</span>
+      <span class="story-topic">${esc(normalizeTopic(item.topic))}</span>
+      <span class="story-pos">${storyIndex + 1} / ${items.length}</span>
+      <button class="story-close btn-ghost" type="button">✕ Fermer (Échap)</button>
+    </header>
+    <div class="story-progress" aria-hidden="true">${dots}</div>
+    <div class="story-card">
+      <h2>${esc(item.title)}</h2>
+      <div class="story-body">${paragraphs}</div>
+      ${item.source_url ? `<p class="source-line">Source : <a href="${esc(item.source_url)}" target="_blank" rel="noopener noreferrer">${esc(item.source_name || item.source_url)}</a></p>` : ""}
+      <div class="story-nav">
+        <button class="btn-ghost story-prev" type="button">← Précédent</button>
+        <button class="btn-primary story-next" type="button">${storyIndex + 1 < items.length ? "Sujet suivant →" : "Revenir au début"}</button>
+      </div>
+    </div>`;
+  const close = storyOverlay.querySelector(".story-close");
+  if (close) close.addEventListener("click", closeStory);
+  const prev = storyOverlay.querySelector(".story-prev");
+  if (prev) prev.addEventListener("click", () => storyStep(-1));
+  const next = storyOverlay.querySelector(".story-next");
+  if (next) next.addEventListener("click", () => storyStep(1));
+}
+
+function storyStep(delta) {
+  if (!lastEdition || !lastEdition.items || !lastEdition.items.length) return;
+  const total = lastEdition.items.length;
+  storyIndex = (storyIndex + delta + total) % total;
+  renderStory();
+}
+
+function closeStory() {
+  if (storyOverlay) storyOverlay.classList.add("hidden");
+  if (document.body && document.body.classList) document.body.classList.remove("story-open");
+}
+
+/* ---------- Favoris « à lire plus tard » (localStorage) ---------- */
+
+const FAVS_KEY = "newsperso-favs";
+
+function readFavs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FAVS_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeFavs(list) {
+  try {
+    localStorage.setItem(FAVS_KEY, JSON.stringify(list.slice(0, 100)));
+  } catch (e) { /* stockage indisponible */ }
+}
+
+function isFavorite(url) {
+  return readFavs().some((fav) => fav.url === url);
+}
+
+function toggleFavorite(url, title, source) {
+  if (!url) return;
+  const existed = isFavorite(url);
+  const favs = readFavs().filter((fav) => fav.url !== url);
+  if (!existed) {
+    favs.unshift({ url, title: title || url, source: source || "", ts: Date.now() });
+  }
+  writeFavs(favs);
+  renderFavs();
+  renderTapeList(lastTape);
+}
+
+function renderFavs() {
+  const panel = document.getElementById("favs-panel");
+  const list = document.getElementById("favs-list");
+  if (!panel || !list) return;
+  const favs = readFavs();
+  if (!favs.length) {
+    panel.classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+  panel.classList.remove("hidden");
+  list.innerHTML = favs
+    .map(
+      (fav) => `<li><a href="${esc(fav.url)}" target="_blank" rel="noopener noreferrer">
+          <span class="tape-title">${esc(fav.title)}</span>
+          ${fav.source ? `<span class="tape-source">${esc(fav.source)}</span>` : ""}
+        </a><button class="fav-btn" type="button" data-fav="${esc(fav.url)}" title="Retirer des favoris">✕</button></li>`
+    )
+    .join("");
+  list.querySelectorAll(".fav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      toggleFavorite(btn.dataset.fav, "", "");
+    });
+  });
+}
+
+renderFavs();
+
+/* ---------- Notifications navigateur ---------- */
+
+function notifySupported() {
+  return typeof Notification !== "undefined";
+}
+
+function sendNotification(title, body) {
+  if (!notifySupported() || Notification.permission !== "granted") return;
+  try {
+    new Notification(title, { body });
+  } catch (e) { /* création impossible */ }
+}
+
+function requestNotifyPermission() {
+  if (!notifySupported()) {
+    showBanner("Ce navigateur ne prend pas en charge les notifications.", "info");
+    return;
+  }
+  try {
+    Notification.requestPermission().then((permission) => {
+      if (permission === "granted") {
+        sendNotification(
+          "newsperso",
+          "Notifications activées : vous serez prévenu quand l'édition est prête et avant les échéances majeures."
+        );
+      } else {
+        showBanner("Notifications refusées : réactivez-les dans les réglages du navigateur.", "info");
+      }
+    });
+  } catch (e) { /* API indisponible */ }
+}
+
+let notifiedEditionChecked = false;
+
+async function checkEditionNotification() {
+  if (!notifySupported() || notifiedEditionChecked) return;
+  let permission = "";
+  try {
+    permission = Notification.permission;
+  } catch (e) {
+    return;
+  }
+  if (permission !== "granted") return;
+  notifiedEditionChecked = true; // une seule vérification par chargement de page
+  let editions = [];
+  try {
+    editions = await api("/api/editions");
+  } catch (e) {
+    return;
+  }
+  if (!editions || !editions.length) return;
+  const latest = editions[0];
+  let lastSeen = null;
+  try {
+    lastSeen = localStorage.getItem("newsperso-last-notified-edition");
+  } catch (e) {
+    return;
+  }
+  if (lastSeen === null) {
+    // Première exécution : on enregistre sans notifier (pas de bruit au démarrage).
+    try {
+      localStorage.setItem("newsperso-last-notified-edition", String(latest.id));
+    } catch (e) { /* stockage indisponible */ }
+    return;
+  }
+  if (Number(lastSeen) < Number(latest.id)) {
+    try {
+      localStorage.setItem("newsperso-last-notified-edition", String(latest.id));
+    } catch (e) { /* stockage indisponible */ }
+    sendNotification("Édition prête ✅", latest.headline || frenchDate(latest.edition_date));
+  }
+}
+
+function checkHighEventNotifications(events) {
+  if (!notifySupported() || !events || !events.length) return;
+  let permission = "";
+  try {
+    permission = Notification.permission;
+  } catch (e) {
+    return;
+  }
+  if (permission !== "granted") return;
+  const nowMs = Date.now();
+  const dayKey = new Date(nowMs).toISOString().slice(0, 10);
+  for (const event of events) {
+    if (impactClass(event.impact) !== "high" || !event.datetime_iso) continue;
+    const whenMs = new Date(event.datetime_iso).getTime();
+    if (isNaN(whenMs) || whenMs < nowMs || whenMs - nowMs > 30 * 60000) continue;
+    const key = `newsperso-notified-${dayKey}-${event.datetime_iso}`;
+    let already = false;
+    try {
+      already = localStorage.getItem(key) === "1";
+    } catch (e) { /* stockage indisponible */ }
+    if (already) continue;
+    try {
+      localStorage.setItem(key, "1");
+    } catch (e) { /* stockage indisponible */ }
+    sendNotification(
+      `Échéance majeure ${countdownLabel(whenMs, nowMs)}`,
+      `${event.title} (${event.country})`
+    );
+  }
+}
+
+/* ---------- Watchlist : alertes de seuil sur les marchés ---------- */
+
+const WATCH_KEY = "newsperso-watch";
+
+function readWatch() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WATCH_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeWatch(list) {
+  try {
+    localStorage.setItem(WATCH_KEY, JSON.stringify(list.slice(0, 20)));
+  } catch (e) { /* stockage indisponible */ }
+}
+
+function renderWatchlistForm(zone) {
+  if (!zone) return;
+  const rules = readWatch();
+  const options = (lastLiveIndicators || [])
+    .map((indicator) => `<option value="${esc(indicator.symbol)}">${esc(indicator.label)}</option>`)
+    .join("");
+  const rows = rules
+    .map(
+      (rule, index) =>
+        `<li><span class="watch-rule">${esc(rule.label || rule.symbol)} ${rule.direction === "below" ? "≤" : "≥"} ${esc(String(rule.threshold))}</span><button class="watch-del" type="button" data-index="${index}" title="Supprimer cette alerte">✕</button></li>`
+    )
+    .join("");
+  zone.innerHTML = `
+    <h4>🔔 Alertes de seuil</h4>
+    ${rules.length ? `<ul class="watch-rules">${rows}</ul>` : '<p class="panel-hint">Aucune alerte pour l\'instant. Choisissez un indicateur et un seuil : vous serez alerté quand il franchira la ligne.</p>'}
+    <form class="watch-form" id="watch-form">
+      <select id="watch-symbol" aria-label="Indicateur suivi">${options}</select>
+      <select id="watch-direction" aria-label="Direction de l'alerte">
+        <option value="above">au-dessus de</option>
+        <option value="below">en dessous de</option>
+      </select>
+      <input id="watch-threshold" type="number" step="any" placeholder="Seuil" aria-label="Seuil" />
+      <button class="btn-ghost" type="submit">Suivre</button>
+    </form>`;
+  const form = zone.querySelector("#watch-form");
+  if (form) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const symbolInput = zone.querySelector("#watch-symbol");
+      const directionInput = zone.querySelector("#watch-direction");
+      const thresholdInput = zone.querySelector("#watch-threshold");
+      const symbol = symbolInput ? symbolInput.value : "";
+      const direction = directionInput ? directionInput.value : "above";
+      const threshold = thresholdInput ? Number(thresholdInput.value) : NaN;
+      if (!symbol || !isFinite(threshold)) {
+        showBanner("Alerte : choisissez un indicateur et saisissez un seuil numérique.", "info");
+        return;
+      }
+      const indicator = (lastLiveIndicators || []).find((ind) => ind.symbol === symbol);
+      const rules = readWatch();
+      rules.push({
+        symbol,
+        label: indicator ? indicator.label : symbol,
+        kind: indicator ? indicator.kind : "",
+        direction,
+        threshold,
+      });
+      writeWatch(rules);
+      renderWatchlistForm(zone);
+    });
+  }
+  zone.querySelectorAll(".watch-del").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const rules = readWatch();
+      rules.splice(Number(btn.dataset.index), 1);
+      writeWatch(rules);
+      renderWatchlistForm(zone);
+    });
+  });
+}
+
+function checkWatchlist(indicators) {
+  const rules = readWatch();
+  if (!rules.length || !indicators || !indicators.length) return;
+  const dayKey = new Date().toISOString().slice(0, 10);
+  for (const rule of rules) {
+    const indicator = indicators.find((ind) => ind.symbol === rule.symbol);
+    if (!indicator || indicator.value == null) continue;
+    const value = Number(indicator.value);
+    if (!isFinite(value)) continue;
+    const threshold = Number(rule.threshold);
+    const hit = rule.direction === "below" ? value <= threshold : value >= threshold;
+    if (!hit) continue;
+    const key = `newsperso-watch-alert-${dayKey}-${rule.symbol}-${rule.direction}-${rule.threshold}`;
+    let already = false;
+    try {
+      already = localStorage.getItem(key) === "1";
+    } catch (e) { /* stockage indisponible */ }
+    if (already) continue;
+    try {
+      localStorage.setItem(key, "1");
+    } catch (e) { /* stockage indisponible */ }
+    const message = `${indicator.label} a franchi votre seuil : ${formatIndicatorValue(indicator)} (${rule.direction === "below" ? "≤" : "≥"} ${rule.threshold})`;
+    showBanner(`🔔 Alerte : ${message}`);
+    sendNotification("Alerte de seuil franchie", message);
+  }
+}

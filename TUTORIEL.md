@@ -270,6 +270,25 @@ sudo docker compose up -d
 
 `RETENTION_DAYS=0` (défaut) conserve tout.
 
+## Accès protégé par mot de passe (optionnel)
+
+Par défaut l'appli est accessible sans mot de passe sur votre réseau local. Pour
+exiger un mot de passe (interface + flux RSS) :
+
+```bash
+echo 'APP_PASSWORD=mon-mot-de-passe' | sudo tee -a .env
+sudo docker compose up -d
+```
+
+Un écran de connexion s'affiche ; le cookie dure 30 jours. Pour revenir en accès
+libre, supprimez la ligne du `.env` et relancez `sudo docker compose up -d`.
+
+## Flux RSS de sortie
+
+Les 10 dernières éditions sont publiées en RSS 2.0 sur
+`http://votre-machine:8420/feed.xml` — ajoutez cette adresse à votre lecteur de
+flux (le flux respecte la protection par mot de passe si `APP_PASSWORD` est défini).
+
 ## Dépannage
 
 ## Dépannage rapide

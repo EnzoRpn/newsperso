@@ -186,6 +186,32 @@ WantedBy=multi-user.target
 - **Rétention** : avec `RETENTION_DAYS=90` par exemple, les éditions de plus de 90 jours sont purgées chaque nuit à 4 h 30 (0 = tout conserver).
 - **Journal des erreurs avec code et rapport copiable** : les 5 dernières erreurs apparaissent dans le panneau rouge, chacune accompagnée d'un **code court** (`HTTP-502`, `LLM-ERR`, `NET-TIMEOUT`, `DB-ERR`…). **Cliquez sur une erreur** pour ouvrir un pop-up de rapport complet (code, date, message détaillé) avec un bouton **« Copier le rapport »** (et Ctrl+C) — collez-le tel quel pour le diagnostic.
 - **Édition en PDF** : bouton **« 🖨 Ouvrir en PDF »** dans chaque édition — ouvre une version presse (en-tête journal, typographie optimisée) dans un nouvel onglet ; `Ctrl+P → « Enregistrer au format PDF »` pour l'archiver ou l'imprimer.
+- **Globe 3D de l'actualité** : globe terrestre en rotation lente (canvas, projection
+  orthographique, graticule) où chaque zone géographique s'allume d'un halo pulsant
+  dimensionné au nombre d'informations de l'édition du jour. Survolez pour mettre en
+  pause, cliquez sur un halo ou sur la légende pour filtrer l'édition sur cette zone.
+- **Mode TV / écran de veille** : bouton « 📺 TV » (ou palette Ctrl+K) — rotation
+  automatique toutes les 15 s de diapositives plein écran : horloge géante + titre de
+  l'édition, marchés en direct, fil d'infos, échéances majeures. Idéal sur un écran
+  secondaire. Échap pour quitter.
+- **Mode récit** : bouton « 🎞 Mode récit » dans l'édition — un sujet à la fois,
+  plein écran, avec barre de progression et navigation aux flèches ← → (Échap pour
+  fermer). Aussi disponible dans la palette Ctrl+K.
+- **Favoris « à lire plus tard »** : étoile ★ sur chaque titre du fil — les articles
+  marqués sont conservés dans le navigateur (localStorage) et listés dans le panneau
+  « ★ À lire plus tard » de la colonne de gauche.
+- **Notifications navigateur** : activez-les via la palette Ctrl+K (« Activer les
+  notifications navigateur ») — vous êtes prévenu quand une nouvelle édition est prête,
+  et 30 minutes avant chaque échéance économique d'impact fort.
+- **Alertes de seuil (watchlist)** : sous « Marchés en direct », choisissez un
+  indicateur (CAC 40, EUR/USD, or…) et un seuil — vous êtes alerté (bandeau +
+  notification) dès qu'il le franchit, une fois par jour maximum. Les règles sont
+  conservées dans le navigateur.
+- **Flux RSS de sortie** : `http://votre-machine:8420/feed.xml` — les 10 dernières
+  éditions en RSS 2.0, à ajouter à votre lecteur de flux.
+- **Accès protégé (optionnel)** : définissez `APP_PASSWORD` dans `.env` pour exiger un
+  mot de passe (cookie 30 jours) sur l'interface et le flux RSS. Sans cette variable,
+  l'accès reste ouvert comme avant.
 - **Archives** : colonne de gauche, une entrée par jour ; cliquez pour relire.
 - **Zones** : onglets au-dessus de l'édition pour filtrer France / Europe / Afrique / Asie / Océanie / Amériques / Monde, et une infographie de répartition par zone et par thème.
 - **Thèmes** : une seconde rangée d'onglets (Économie, Géopolitique, Tech…) se combine avec les zones (ex. « France » + « Économie »).

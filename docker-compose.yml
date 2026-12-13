@@ -27,6 +27,8 @@ services:
       NTFY_EVENT_MINUTES: ${NTFY_EVENT_MINUTES:-30}
       # Rétention des éditions en jours (0 = conserver tout)
       RETENTION_DAYS: ${RETENTION_DAYS:-0}
+      # Accès protégé (optionnel) : laissez vide pour un accès libre
+      APP_PASSWORD: ${APP_PASSWORD:-}
       DATA_DIR: /data
     restart: unless-stopped
 
