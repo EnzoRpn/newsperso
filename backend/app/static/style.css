@@ -2253,3 +2253,115 @@ body.terminal-mode .sky::before { opacity: 0.6; }
 /* légende du globe : les zones à 0 sont cliquables aussi (curseur + survol) */
 .globe-legend li.globe-off { cursor: pointer; }
 .globe-legend li.globe-off:hover { border-color: var(--border); color: var(--text); }
+
+/* ═══════════════ Liquid Glass — verre liquide façon iOS 26 ═══════════════ */
+/* Le reflet spéculaire suit la souris : les variables --mx/--my sont mises à
+   jour par le parallaxe (app.js). Deux lueurs décalées + liseré supérieur
+   lumineux = illusion de réfraction, sans filtre SVG coûteux. */
+body:not(.paper-mode) #content section,
+body:not(.paper-mode) #content article,
+body:not(.paper-mode) .day-timeline,
+body:not(.paper-mode) .indicators,
+body:not(.paper-mode) .tape-list,
+body:not(.paper-mode) .calendar,
+body:not(.paper-mode) .agenda,
+body:not(.paper-mode) .worldmap,
+body:not(.paper-mode) .radar,
+body:not(.paper-mode) .edition-diff,
+body:not(.paper-mode) .globe-panel,
+body:not(.paper-mode) .mood-band,
+body:not(.paper-mode) .favs-panel,
+body:not(.paper-mode) .errors-panel,
+body:not(.paper-mode) .story-card,
+body:not(.paper-mode) .palette-box,
+body:not(.paper-mode) header.topbar {
+  background:
+    radial-gradient(720px 460px at calc(50% + var(--mx, 0) * 460px) calc(38% + var(--my, 0) * 360px), rgba(255, 255, 255, 0.075), transparent 62%),
+    radial-gradient(460px 320px at calc(16% - var(--mx, 0) * 280px) calc(86% - var(--my, 0) * 240px), rgba(34, 211, 238, 0.055), transparent 65%),
+    var(--glass);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset -1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(2, 5, 11, 0.42),
+    0 14px 44px rgba(0, 0, 0, 0.38);
+}
+
+/* arêtes « lensées » : le bord supérieur capte la lumière */
+body:not(.paper-mode) .mood-band,
+body:not(.paper-mode) .globe-panel,
+body:not(.paper-mode) .favs-panel {
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+/* boutons capsule : brillance de verre + rebond élastique */
+.btn-primary,
+.btn-ghost,
+.region-tab,
+.watch-form button,
+.palette-item {
+  position: relative;
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.28s ease,
+    filter 0.28s ease,
+    background 0.28s ease,
+    color 0.28s ease;
+}
+.btn-primary::after,
+.btn-ghost::after,
+.palette-item::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.03) 46%, rgba(255, 255, 255, 0) 62%);
+  pointer-events: none;
+}
+.btn-primary:hover,
+.btn-ghost:hover,
+.region-tab:hover,
+.palette-item:hover {
+  transform: translateY(-1px) scale(1.02);
+  filter: brightness(1.06);
+}
+.btn-primary:active,
+.btn-ghost:active,
+.region-tab:active,
+.palette-item:active {
+  transform: translateY(0) scale(0.96);
+}
+.btn-primary:active {
+  filter: brightness(0.96);
+}
+
+/* pilule de statut : petite verrerie */
+body:not(.paper-mode) .status-pill {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+/* overlays TV/récit : verre épais */
+body:not(.paper-mode) .tv-overlay .tv-slide,
+body:not(.paper-mode) .story-card {
+  backdrop-filter: blur(26px) saturate(1.7);
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+}
+
+/* mode papier : on rend la feuille, pas du verre */
+@media print {
+  #content section, #content article, header.topbar, .story-card, .palette-box {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    background: #fffdf7 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary, .btn-ghost, .region-tab, .palette-item { transition: none; }
+  .btn-primary:hover, .btn-ghost:hover, .region-tab:hover, .palette-item:hover { transform: none; }
+}

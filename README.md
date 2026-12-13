@@ -194,6 +194,10 @@ WantedBy=multi-user.target
 - **Ciel vivant** : aurores et étoiles réagissent discrètement à votre souris
   (parallaxe multi-couches) et une vignette donne de la profondeur — désactivé
   automatiquement si votre système préfère réduire les animations.
+- **Liquid Glass** : les panneaux sont traités en verre liquide façon iOS 26 —
+  flou profond + saturation, liseré lumineux sur les arêtes, reflet spéculaire qui
+  **suit votre curseur** (réutilise la parallaxe), boutons capsule à rebond
+  élastique. Suspendu en mode papier et à l'impression.
 - **Globe 3D de l'actualité** : globe terrestre en rotation lente (canvas, projection
   orthographique, graticule) où chaque zone géographique s'allume d'un halo pulsant
   dimensionné au nombre d'informations de l'édition du jour. Survolez pour mettre en
