@@ -8,6 +8,10 @@ WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Briefing vocal Piper (optionnel) : INSTALL_PIPER=true dans .env puis rebuild
+ARG INSTALL_PIPER=false
+RUN if [ "$INSTALL_PIPER" = "true" ]; then pip install --no-cache-dir piper-tts; fi
+
 COPY backend/app ./app
 
 RUN groupadd -g 1000 newsperso && useradd -u 1000 -g newsperso -m newsperso \

@@ -289,7 +289,42 @@ Les 10 dernières éditions sont publiées en RSS 2.0 sur
 `http://votre-machine:8420/feed.xml` — ajoutez cette adresse à votre lecteur de
 flux (le flux respecte la protection par mot de passe si `APP_PASSWORD` est défini).
 
-## Dépannage
+## Briefing vocal de qualité (Piper, optionnel)
+
+Le bouton « ▶ Écouter le briefing » utilise par défaut la voix du navigateur.
+Sous Linux cette voix (espeak) est souvent robotique et difficile à comprendre.
+Pour une voix neuronale naturelle, **100 % locale**, installez Piper :
+
+1. **Activez l'installation** dans le `.env` du dossier de l'appli :
+
+   ```bash
+   echo 'INSTALL_PIPER=true' | sudo tee -a .env
+   sudo docker compose up -d --build
+   ```
+
+2. **Téléchargez une voix française** (2 fichiers, ~60 Mo) dans le dossier
+   `data/piper/` de l'appli :
+
+   ```bash
+   mkdir -p /DATA/AppData/newsperso/data/piper && cd /DATA/AppData/newsperso/data/piper
+   curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx
+   curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json
+   ```
+
+   Autres voix : [rhasspy/piper-voices · fr_FR](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR)
+   (siwis est la plus naturelle ; `tom`, `upmc` et `mls` sont des alternatives).
+
+3. **Déclarez la voix** dans le `.env` puis relancez :
+
+   ```bash
+   echo 'PIPER_VOICE=/data/piper/fr_FR-siwis-medium.onnx' | sudo tee -a .env
+   sudo docker compose up -d --build
+   ```
+
+Le briefing est ensuite généré localement en WAV et **mis en cache** (une
+synthèse par édition). Si Piper échoue, le bouton retombe automatiquement sur
+la voix du navigateur — rien ne casse. Pour revenir en arrière : passez
+`INSTALL_PIPER=false` et videz `PIPER_VOICE` dans le `.env`.
 
 ## Dépannage rapide
 

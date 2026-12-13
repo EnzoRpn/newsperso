@@ -1156,7 +1156,7 @@ function closeErrorReport() {
   document.body.classList.remove("error-modal-open");
 }
 
-/* ---------- Briefing audio (synthèse vocale locale du navigateur) ---------- */
+/* ---------- Briefing audio (Piper en priorité, voix navigateur en repli) ---------- */
 
 function briefingText(edition) {
   const parts = [edition.headline];
@@ -1164,18 +1164,59 @@ function briefingText(edition) {
   return parts.join(". ");
 }
 
+let briefingAudio = null;
+
 function toggleBriefing(edition) {
-  if (!("speechSynthesis" in window)) {
-    showBanner("La synthèse vocale n'est pas disponible dans ce navigateur.", "error");
+  // Repli en cours : second clic = arrêt
+  if (briefingAudio) {
+    briefingAudio.pause();
+    briefingAudio = null;
     return;
   }
-  if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-    window.speechSynthesis.cancel();
+  if (
+    typeof speechSynthesis !== "undefined" &&
+    (speechSynthesis.speaking || speechSynthesis.pending)
+  ) {
+    speechSynthesis.cancel();
+    return;
+  }
+  // 1) Piper (voix neuronale locale) si configuré côté serveur — sinon 503
+  if (typeof Audio !== "undefined") {
+    try {
+      const audio = new Audio(`/api/editions/${edition.id}/tts`);
+      briefingAudio = audio;
+      const release = () => { if (briefingAudio === audio) briefingAudio = null; };
+      audio.onended = release;
+      audio.onerror = () => {
+        release();
+        speakWithBrowser(edition);
+      };
+      audio.play().catch(() => {
+        release();
+        speakWithBrowser(edition);
+      });
+      return;
+    } catch (e) { /* pas d'Audio : on passe au navigateur */ }
+  }
+  speakWithBrowser(edition);
+}
+
+function speakWithBrowser(edition) {
+  if (!("speechSynthesis" in window)) {
+    showBanner("La synthèse vocale n'est pas disponible dans ce navigateur.", "error");
     return;
   }
   const utterance = new SpeechSynthesisUtterance(briefingText(edition));
   utterance.lang = "fr-FR";
   utterance.rate = 1.02;
+  // Choix de la meilleure voix française disponible : on évite les voix
+  // « espeak » (robotiques) et on préfère une voix humaine installée.
+  const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+  const french = voices.filter((voice) => String(voice.lang || "").toLowerCase().startsWith("fr"));
+  const pool = french.length ? french : voices;
+  const human = pool.filter((voice) => !/espeak|pico|fleet/i.test(voice.name || ""));
+  const chosen = (human.length ? human : pool)[0];
+  if (chosen) utterance.voice = chosen;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }

@@ -332,3 +332,72 @@ async def test_no_password_means_open_access(tmp_path, monkeypatch) -> None:
     with TestClient(main_module.app) as client:
         assert client.get("/api/editions").status_code == 200
         assert client.get("/").status_code == 200
+
+
+async def test_tts_endpoint_states(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.config import Config
+    from app.database import init_db, list_editions, save_edition
+    from app.llm import Digest, DigestItem
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+    digest = Digest(
+        headline="Titre du briefing",
+        essential=["Point un."],
+        items=[
+            DigestItem(
+                topic="Économie",
+                title="Info",
+                summary="Résumé.",
+                source_name="Le Monde",
+                source_url="https://example.com/a",
+            )
+        ],
+        explain_title="t",
+        explain_body="b",
+    )
+    save_edition(db, digest, "# M", "ollama", "mistral")
+    editions = list_editions(db)
+    edition_id = editions[0]["id"]
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        # Piper non configuré : 503 explicite
+        absent = client.get(f"/api/editions/{edition_id}/tts")
+        assert absent.status_code == 503
+        assert "PIPER_VOICE" in absent.json()["detail"]
+
+        # édition inconnue avec Piper configuré : 404
+        monkeypatch.setattr(
+            "app.main.config",
+            Config(data_dir=tmp_path, tape_on_startup=False, piper_voice="/v.onnx"),
+        )
+        missing = client.get("/api/editions/999999/tts")
+        assert missing.status_code == 404
+
+        # Piper configuré : WAV renvoyé
+        def fake_synthesize(edition, voice, data_dir):
+            assert voice == "/v.onnx"
+            return b"RIFFfake-wav"
+
+        monkeypatch.setattr("app.main.synthesize_briefing", fake_synthesize)
+        ok = client.get(f"/api/editions/{edition_id}/tts")
+        assert ok.status_code == 200
+        assert ok.headers["content-type"].startswith("audio/wav")
+        assert ok.content == b"RIFFfake-wav"
+
+        # Piper en panne : 503 (indisponible) avec message
+        from app.tts import TTSUnavailable
+
+        def fake_unavailable(edition, voice, data_dir):
+            raise TTSUnavailable("Piper n'est pas installé")
+
+        monkeypatch.setattr("app.main.synthesize_briefing", fake_unavailable)
+        down = client.get(f"/api/editions/{edition_id}/tts")
+        assert down.status_code == 503
+        assert "installé" in down.json()["detail"]

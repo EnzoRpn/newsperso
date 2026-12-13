@@ -48,6 +48,7 @@ from .newsletter import generate_edition
 from .notifications import NTFY_TIMEOUT, send_ntfy
 from .printview import render_print_html
 from .tape import TAPE_INTERVAL_MINUTES, fetch_tape
+from .tts import TTSError, TTSUnavailable, synthesize_briefing
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s"
@@ -481,6 +482,30 @@ def api_print(edition_id: int) -> Response:
     return Response(
         content=render_print_html(edition),
         media_type="text/html; charset=utf-8",
+    )
+
+
+@app.get("/api/editions/{edition_id}/tts")
+def api_tts(edition_id: int) -> Response:
+    """Briefing vocal de l'édition en WAV (Piper, 100 % local, mis en cache)."""
+    if not config.piper_voice:
+        raise HTTPException(
+            status_code=503,
+            detail="Synthèse Piper non configurée (voir PIPER_VOICE dans le tutoriel)",
+        )
+    edition = get_edition(config.db_path, edition_id)
+    if edition is None:
+        raise HTTPException(status_code=404, detail="Édition introuvable")
+    try:
+        wav = synthesize_briefing(edition, config.piper_voice, config.data_dir)
+    except TTSUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except TTSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return Response(
+        content=wav,
+        media_type="audio/wav",
+        headers={"Cache-Control": "public, max-age=86400"},
     )
 
 

@@ -106,6 +106,8 @@ class Config:
     ntfy_event_minutes: int = 30
     retention_days: int = 0
     password: str = ""
+    # Briefing vocal Piper (optionnel) : chemin du modèle .onnx dans le conteneur
+    piper_voice: str = ""
     feeds: tuple[tuple[str, str], ...] = DEFAULT_FEEDS
 
     @property
@@ -150,5 +152,6 @@ def load_config() -> Config:
         ),
         retention_days=max(0, int(os.environ.get("RETENTION_DAYS", "0"))),
         password=os.environ.get("APP_PASSWORD", "").strip(),
+        piper_voice=os.environ.get("PIPER_VOICE", "").strip(),
         feeds=feeds,
     )
