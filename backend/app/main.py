@@ -516,8 +516,6 @@ async def api_generate() -> dict:
     return {"started": True}
 
 
-
-
 # ══════════ Flux RSS de sortie : lire les éditions dans un lecteur externe ══════════
 
 
@@ -548,9 +546,7 @@ def api_feed(request: Request) -> Response:
         f"<title>{html.escape('newsperso — Newsletter Monde')}</title>"
         f"<link>{html.escape(base)}</link>"
         "<description>Votre briefing quotidien sur le monde, 100 % local.</description>"
-        "<language>fr</language>"
-        + "".join(items)
-        + "</channel></rss>"
+        "<language>fr</language>" + "".join(items) + "</channel></rss>"
     )
     return Response(content=xml, media_type="application/rss+xml; charset=utf-8")
 
@@ -575,9 +571,7 @@ def _auth_token() -> str:
 
 
 def _is_authed(request: Request) -> bool:
-    return hmac.compare_digest(
-        request.cookies.get(AUTH_COOKIE, ""), _auth_token()
-    )
+    return hmac.compare_digest(request.cookies.get(AUTH_COOKIE, ""), _auth_token())
 
 
 _LOGIN_PAGE = """<!DOCTYPE html>
@@ -611,7 +605,9 @@ _LOGIN_PAGE = """<!DOCTYPE html>
 
 @app.get("/login")
 async def login_page() -> Response:
-    return Response(content=_LOGIN_PAGE.format(error=""), media_type="text/html; charset=utf-8")
+    return Response(
+        content=_LOGIN_PAGE.format(error=""), media_type="text/html; charset=utf-8"
+    )
 
 
 @app.post("/login")
@@ -649,7 +645,9 @@ async def _auth_gate(request: Request, call_next):
     if _is_authed(request):
         return await call_next(request)
     if path.startswith("/api/") or path == "/feed.xml":
-        return JSONResponse(status_code=401, content={"detail": "Authentification requise"})
+        return JSONResponse(
+            status_code=401, content={"detail": "Authentification requise"}
+        )
     return RedirectResponse("/login", status_code=303)
 
 

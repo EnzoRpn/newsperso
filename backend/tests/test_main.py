@@ -300,7 +300,9 @@ async def test_password_gate_and_login(tmp_path, monkeypatch) -> None:
         assert "incorrect" in refused.text
 
         # bon mot de passe : cookie de session posé, accès complet
-        accepted = client.post("/login", data={"password": "s3cret"}, follow_redirects=False)
+        accepted = client.post(
+            "/login", data={"password": "s3cret"}, follow_redirects=False
+        )
         assert accepted.status_code == 303
         authed = client.get("/api/editions")
         assert authed.status_code == 200
