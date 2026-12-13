@@ -100,7 +100,6 @@ function setStatusPill(kind, label) {
   pill.className = `status-pill ${kind}`;
   document.getElementById("status-text").textContent = label;
 }
-
 async function refreshStatus() {
   let status;
   try {
@@ -110,6 +109,18 @@ async function refreshStatus() {
     return;
   }
   hideBanner();
+
+  if (status.version) {
+    const vEl = document.getElementById("app-version");
+    if (vEl) vEl.textContent = ` · v${status.version}`;
+    if (status.tts) {
+      pill.dataset.tts = status.tts.configured ? "on" : "off";
+      const ttsLabel = status.tts.configured
+        ? `Briefing vocal : actif (${status.tts.voice || "voix configurée"})`
+        : "Briefing vocal : inactif (voir TUTORIEL — INSTALL_PIPER=true + --build)";
+      pill.title = `newsperso v${status.version} — ${ttsLabel}`;
+    }
+  }
 
   if (status.generating) {
     setStatusPill("busy", "Génération en cours…");

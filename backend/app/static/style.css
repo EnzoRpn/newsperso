@@ -74,6 +74,7 @@ body { background: transparent; }
   letter-spacing: 0.02em;
 }
 .brand-sub { margin: 0; font-size: 0.78rem; color: var(--text-muted); }
+.app-version { margin-left: 0.5em; font-size: 0.68rem; color: var(--text-faint); letter-spacing: 0.05em; }
 
 .topbar-right { display: flex; align-items: center; gap: 0.9rem; }
 

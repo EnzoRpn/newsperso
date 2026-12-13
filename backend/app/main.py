@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+# Marqueur de build : affiché dans l'UI et renvoyé par /api/status.
+# Sert à vérifier à distance que le conteneur tourne bien sur la dernière image
+# (docker compose up -d sans --build garde l'ancienne image !).
+APP_VERSION = "2.1.0"
+
 import asyncio
 import hashlib
 import hmac
@@ -364,6 +369,13 @@ async def _check_llm() -> dict:
 async def api_status() -> dict:
     status["next_run"] = _next_run_iso()
     return {
+        "version": APP_VERSION,
+        "tts": {
+            "configured": bool(config.piper_voice),
+            "voice": config.piper_voice.rsplit("/", 1)[-1]
+            if config.piper_voice
+            else "",
+        },
         "provider": config.provider,
         "model": config.mistral_model
         if config.provider == "mistral"

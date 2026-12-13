@@ -343,9 +343,22 @@ grep PIPER_VOICE .env
 # 3) Le fichier modèle existe-t-il ? (réponse attendue : les 2 fichiers listés)
 ls -l data/piper/
 
-# 4) L'endpoint répond-il 200 ? (id=1 : adaptez à une édition existante)
+# 4) Version du code dans le conteneur + état Piper (un seul coup d'œil)
+curl -s http://localhost:8420/api/status | python3 -c "import json,sys; s=json.load(sys.stdin); print('version', s.get('version'), '| tts', s.get('tts'))"
+
+# 5) L'endpoint répond-il 200 ? (id=1 : adaptez à une édition existante)
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8420/api/editions/1/tts
 ```
+
+Lecture rapide des résultats :
+
+- **version affichée = ancienne** (ou `version` absent de la réponse) → le
+  conteneur tourne sur la vieille image : `sudo git pull && sudo docker compose
+  up -d --build` (le `--build` est obligatoire), puis Ctrl+Shift+R.
+- **tts configured=false** → `INSTALL_PIPER=true` et `PIPER_VOICE=…` doivent
+  figurer dans le `.env` avant le rebuild.
+- **version à jour + tts configured=true + curl 404** → vérifiez l'ID de
+  l'édition (`Édition introuvable` = mauvais ID, `Not Found` = vieille image).
 
 Pièges fréquents :
 

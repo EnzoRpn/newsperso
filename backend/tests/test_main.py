@@ -401,3 +401,24 @@ async def test_tts_endpoint_states(tmp_path, monkeypatch) -> None:
         down = client.get(f"/api/editions/{edition_id}/tts")
         assert down.status_code == 503
         assert "installé" in down.json()["detail"]
+
+
+def test_status_reports_version_and_tts(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.config import Config
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(
+        "app.main.config",
+        Config(
+            data_dir=tmp_path,
+            tape_on_startup=False,
+            piper_voice="/data/piper/fr_FR-siwis-medium.onnx",
+        ),
+    )
+
+    with TestClient(main_module.app) as client:
+        payload = client.get("/api/status").json()
+    assert payload["version"] == main_module.APP_VERSION
+    assert payload["tts"]["configured"] is True
+    assert payload["tts"]["voice"] == "fr_FR-siwis-medium.onnx"
