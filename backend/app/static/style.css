@@ -2155,3 +2155,97 @@ body.paper-mode .story-card { background: rgba(43, 37, 25, 0.55); }
   background: rgba(13, 20, 33, 0.5);
   font-style: italic;
 }
+
+/* ═══════════════ La Température du monde ═══════════════ */
+.mood-band {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 12px 20px;
+  margin-bottom: 4px;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent-2);
+  border-radius: 14px;
+}
+.mood-greeting {
+  font-size: 1.05rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.mood-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+}
+.mood-track {
+  flex: 1;
+  min-width: 130px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(159, 176, 200, 0.15);
+  overflow: hidden;
+}
+.mood-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mood-breathe 3.4s ease-in-out infinite alternate;
+}
+.mood-fill.mood-calme { background: linear-gradient(90deg, #34d399, #22d3ee); }
+.mood-fill.mood-attentif { background: linear-gradient(90deg, #22d3ee, #e8b04b); }
+.mood-fill.mood-agite { background: linear-gradient(90deg, #e8b04b, #f472b6); }
+.mood-fill.mood-tendu { background: linear-gradient(90deg, #f472b6, #f87171); }
+@keyframes mood-breathe {
+  from { filter: brightness(1); }
+  to   { filter: brightness(1.25); }
+}
+.mood-score {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.mood-details {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  margin-left: auto;
+  text-align: right;
+}
+@media (max-width: 700px) {
+  .mood-details { margin-left: 0; text-align: left; }
+}
+
+/* parallaxe : le ciel répond à la souris (vitesses différentes par couche) */
+.sky-stars {
+  transform: translate3d(calc(var(--mx, 0) * -18px), calc(var(--my, 0) * -12px), 0);
+}
+.aurora-a {
+  translate: calc(var(--mx, 0) * 26px) calc(var(--my, 0) * 18px);
+}
+.aurora-b {
+  translate: calc(var(--mx, 0) * -20px) calc(var(--my, 0) * -14px);
+}
+.aurora-c {
+  translate: calc(var(--mx, 0) * 12px) calc(var(--my, 0) * 8px);
+}
+
+/* vignette : assombrit doucement les bords pour donner de la profondeur */
+.sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 42%, transparent 55%, rgba(2, 5, 11, 0.55) 100%);
+  pointer-events: none;
+}
+body.terminal-mode .sky::before { opacity: 0.6; }
+@media print { .sky::before { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .mood-fill { animation: none; }
+  .sky-stars, .aurora-a, .aurora-b, .aurora-c { translate: none; transform: none; }
+}

@@ -740,6 +740,7 @@ async function refreshTerminal() {
   renderAgendaToday(events);
   renderDayTimeline(events, tape);
   lastCalendarEvents = events;
+  renderMoodBand();
   renderGlobe();
   checkWatchlist(indicators);
   checkHighEventNotifications(events);
@@ -2448,3 +2449,90 @@ function checkWatchlist(indicators) {
     sendNotification("Alerte de seuil franchie", message);
   }
 }
+
+/* ═══════════════ La Température du monde + parallaxe du ciel ═══════════════ */
+
+const MOOD_TENSION_WORDS = [
+  "guerre", "conflit", "missile", "frappe", "offensive", "cessez-le-feu",
+  "sanctions", "nucléaire", "attaque", "raid", "incursion", "évacuation",
+  "tension", "crise",
+];
+
+function computeWorldMood() {
+  // Indice 0-100 calculé 100 % localement, à partir des données déjà présentes
+  // à l'écran : échéances économiques majeures sous 24 h, signaux de tension
+  // dans le fil, et volatilité des marchés. Aucun appel réseau supplémentaire.
+  let score = 30;
+  const nowMs = Date.now();
+  const horizon = nowMs + 24 * 3600 * 1000;
+  const highEvents = (lastCalendarEvents || []).filter((event) => {
+    if (impactClass(event.impact) !== "high" || !event.datetime_iso) return false;
+    const when = new Date(event.datetime_iso).getTime();
+    return !isNaN(when) && when >= nowMs && when <= horizon;
+  });
+  score += Math.min(26, highEvents.length * 9);
+  const conflictItems = (lastTape || []).filter((item) => {
+    const text = String(item.title || "").toLowerCase();
+    return MOOD_TENSION_WORDS.some((word) => text.includes(word));
+  });
+  score += Math.min(24, conflictItems.length * 4);
+  const moves = (lastLiveIndicators || []).map(
+    (indicator) => Math.abs(Number(indicator.change_pct) || 0)
+  );
+  const maxMove = moves.length ? Math.max(...moves) : 0;
+  if (maxMove >= 2) score += 18;
+  else if (maxMove >= 1) score += 10;
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  const label = score < 35 ? "Calme" : score < 55 ? "Attentif" : score < 75 ? "Agité" : "Tendu";
+  return { score, label, highEvents, conflictCount: conflictItems.length, maxMove };
+}
+
+function renderMoodBand() {
+  const zone = document.getElementById("mood-band");
+  if (!zone) return;
+  const hasData = (lastTape || []).length || (lastCalendarEvents || []).length;
+  if (!hasData) {
+    zone.classList.add("hidden");
+    return;
+  }
+  const mood = computeWorldMood();
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? "Nuit calme 🌙" : hour < 12 ? "Bonjour ☀️" : hour < 18 ? "Bel après-midi 🌤" : "Bonsoir 🌆";
+  const details = [];
+  if (mood.highEvents.length) {
+    const n = mood.highEvents.length;
+    details.push(`${n} échéance${n > 1 ? "s" : ""} majeure${n > 1 ? "s" : ""} sous 24 h`);
+  }
+  if (mood.conflictCount) {
+    const n = mood.conflictCount;
+    details.push(`${n} sign${n > 1 ? "aux" : "al"} de tension dans le fil`);
+  }
+  if (mood.maxMove >= 1) {
+    details.push(`marchés mobiles (±${mood.maxMove.toFixed(1).replace(".", ",")} %)`);
+  }
+  zone.classList.remove("hidden");
+  zone.innerHTML = `<span class="mood-greeting">${esc(greeting)}</span>
+    <span class="mood-gauge" title="Indice calculé localement : échéances majeures à venir, signaux de tension dans le fil, volatilité des marchés. Aucune donnée ne quitte votre machine.">
+      <span class="mood-track"><span class="mood-fill mood-${mood.label.toLowerCase()}" style="width:${mood.score}%"></span></span>
+      <span class="mood-score">${mood.score} / 100 · ${esc(mood.label)}</span>
+    </span>
+    <span class="mood-details">${esc(details.join(" · ") || "le monde tourne au ralenti")}</span>`;
+}
+
+function attachParallax() {
+  // Le ciel suit discrètement la souris (aurores et étoiles à des vitesses
+  // différentes) — désactivé si l'utilisateur préfère réduire les animations.
+  if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
+  document.addEventListener("mousemove", (event) => {
+    const root = document.documentElement;
+    if (!root || !root.style || typeof root.style.setProperty !== "function") return;
+    const x = (event.clientX / (window.innerWidth || 1)) - 0.5;
+    const y = (event.clientY / (window.innerHeight || 1)) - 0.5;
+    root.style.setProperty("--mx", x.toFixed(3));
+    root.style.setProperty("--my", y.toFixed(3));
+  });
+}
+
+attachParallax();

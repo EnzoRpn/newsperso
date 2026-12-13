@@ -186,6 +186,14 @@ WantedBy=multi-user.target
 - **Rétention** : avec `RETENTION_DAYS=90` par exemple, les éditions de plus de 90 jours sont purgées chaque nuit à 4 h 30 (0 = tout conserver).
 - **Journal des erreurs avec code et rapport copiable** : les 5 dernières erreurs apparaissent dans le panneau rouge, chacune accompagnée d'un **code court** (`HTTP-502`, `LLM-ERR`, `NET-TIMEOUT`, `DB-ERR`…). **Cliquez sur une erreur** pour ouvrir un pop-up de rapport complet (code, date, message détaillé) avec un bouton **« Copier le rapport »** (et Ctrl+C) — collez-le tel quel pour le diagnostic.
 - **Édition en PDF** : bouton **« 🖨 Ouvrir en PDF »** dans chaque édition — ouvre une version presse (en-tête journal, typographie optimisée) dans un nouvel onglet ; `Ctrl+P → « Enregistrer au format PDF »` pour l'archiver ou l'imprimer.
+- **Température du monde** : en tête de page, un indice 0-100 (Calme → Attentif →
+  Agité → Tendu) calculé **localement** en combinant échéances économiques majeures
+  sous 24 h, signaux de tension dans le fil (mots-clés) et volatilité des marchés —
+  la réponse en un coup d'œil à « alors, comment va le monde ? ». Accompagné d'une
+  salutation contextuelle (Bonjour / Bonsoir) qui suit votre journée.
+- **Ciel vivant** : aurores et étoiles réagissent discrètement à votre souris
+  (parallaxe multi-couches) et une vignette donne de la profondeur — désactivé
+  automatiquement si votre système préfère réduire les animations.
 - **Globe 3D de l'actualité** : globe terrestre en rotation lente (canvas, projection
   orthographique, graticule) où chaque zone géographique s'allume d'un halo pulsant
   dimensionné au nombre d'informations de l'édition du jour. Survolez pour mettre en
