@@ -2249,3 +2249,7 @@ body.terminal-mode .sky::before { opacity: 0.6; }
   .mood-fill { animation: none; }
   .sky-stars, .aurora-a, .aurora-b, .aurora-c { translate: none; transform: none; }
 }
+
+/* légende du globe : les zones à 0 sont cliquables aussi (curseur + survol) */
+.globe-legend li.globe-off { cursor: pointer; }
+.globe-legend li.globe-off:hover { border-color: var(--border); color: var(--text); }

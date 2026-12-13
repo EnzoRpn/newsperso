@@ -1861,6 +1861,23 @@ function globeCounts() {
   return counts;
 }
 
+function filterEditionToRegion(region) {
+  // Clic depuis le globe (halo ou légende) : filtre l'édition sur la zone,
+  // amène l'édition à l'écran et confirme — sinon le clic paraît sans effet.
+  if (!lastEdition || !lastEdition.items || !lastEdition.items.length) {
+    showBanner(`Filtrage sur « ${region} » impossible : aucune édition affichée pour l'instant.`, "info");
+    return;
+  }
+  regionFilter = region;
+  topicFilter = "Tous";
+  renderEdition(lastEdition);
+  const edition = document.getElementById("edition");
+  if (edition && typeof edition.scrollIntoView === "function") {
+    edition.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  showBanner(`Édition filtrée sur « ${region} » — cliquez sur « Toutes » dans les onglets de zone pour tout réafficher.`, "info");
+}
+
 function renderGlobe() {
   const panel = document.getElementById("globe-panel");
   const canvas = document.getElementById("world-globe");
@@ -1884,11 +1901,10 @@ function renderGlobe() {
         return `<li class="${count ? "globe-on" : "globe-off"}" data-globe-region="${esc(region)}" title="Filtrer l'édition sur ${esc(region)}">${esc(region)} <span class="map-count">${count}</span></li>`;
       })
       .join("");
-    legendZone.querySelectorAll(".globe-on").forEach((el) => {
-      el.addEventListener("click", () => {
-        regionFilter = el.dataset.globeRegion;
-        renderEdition(lastEdition);
-      });
+    // Toutes les zones sont cliquables, même à 0 (la réponse est alors la
+    // mention « Aucune information pour cette zone » dans l'édition).
+    legendZone.querySelectorAll("li[data-globe-region]").forEach((el) => {
+      el.addEventListener("click", () => filterEditionToRegion(el.dataset.globeRegion));
     });
   }
   // Le harnais de test Node n'a pas de canvas 2D : on s'arrête après la légende.
@@ -2004,10 +2020,7 @@ function renderGlobe() {
           best = { region: point.region, dist };
         }
       }
-      if (best) {
-        regionFilter = best.region;
-        renderEdition(lastEdition);
-      }
+      if (best) filterEditionToRegion(best.region);
     });
   }
   if (globeRaf !== null && typeof cancelAnimationFrame === "function") {
