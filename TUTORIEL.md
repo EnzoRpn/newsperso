@@ -323,8 +323,38 @@ Pour une voix neuronale naturelle, **100 % locale**, installez Piper :
 
 Le briefing est ensuite généré localement en WAV et **mis en cache** (une
 synthèse par édition). Si Piper échoue, le bouton retombe automatiquement sur
-la voix du navigateur — rien ne casse. Pour revenir en arrière : passez
-`INSTALL_PIPER=false` et videz `PIPER_VOICE` dans le `.env`.
+la voix du navigateur **et un bandeau vous l'indique avec la raison**. Pour
+revenir en arrière : passez `INSTALL_PIPER=false` et videz `PIPER_VOICE` dans
+le `.env`.
+
+### Vérifier que Piper est bien actif
+
+Si la voix reste robotique, c'est que Piper n'est pas actif. Vérifiez :
+
+```bash
+cd /DATA/AppData/newsperso
+
+# 1) Piper est-il installé dans le conteneur ? (réponse attendue : /usr/local/bin/piper)
+docker compose exec newsperso which piper
+
+# 2) PIPER_VOICE est-il dans le .env ? (réponse attendue : PIPER_VOICE=/data/piper/…)
+grep PIPER_VOICE .env
+
+# 3) Le fichier modèle existe-t-il ? (réponse attendue : les 2 fichiers listés)
+ls -l data/piper/
+
+# 4) L'endpoint répond-il 200 ? (id=1 : adaptez à une édition existante)
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8420/api/editions/1/tts
+```
+
+Pièges fréquents :
+
+- **`docker compose up -d` sans `--build`** : Piper n'est pas ajouté à l'image.
+  Utilisez toujours `--build` après avoir mis `INSTALL_PIPER=true`.
+- **Chemin du modèle** : dans le `.env`, le chemin doit être celui du
+  **conteneur** (`/data/piper/…`), pas celui de l'hôte (`/DATA/AppData/…/data/piper/…`).
+- **Édition sans `id=1`** : testez le curl avec l'ID d'une édition réelle
+  (visible dans la colonne de gauche, ou `curl -s localhost:8420/api/editions | head`).
 
 ## Dépannage rapide
 

@@ -1166,7 +1166,7 @@ function briefingText(edition) {
 
 let briefingAudio = null;
 
-function toggleBriefing(edition) {
+async function toggleBriefing(edition) {
   // Repli en cours : second clic = arrêt
   if (briefingAudio) {
     briefingAudio.pause();
@@ -1180,12 +1180,40 @@ function toggleBriefing(edition) {
     speechSynthesis.cancel();
     return;
   }
-  // 1) Piper (voix neuronale locale) si configuré côté serveur — sinon 503
-  if (typeof Audio !== "undefined") {
+  // 1) Piper (voix neuronale locale) si configuré côté serveur.
+  //    On passe par fetch pour pouvoir dire POURQUOI ça a échoué (503, 500…)
+  //    au lieu de retomber silencieusement sur la voix robotique du navigateur.
+  if (typeof fetch === "function" && typeof Audio !== "undefined") {
+    let response;
     try {
-      const audio = new Audio(`/api/editions/${edition.id}/tts`);
+      response = await fetch(`/api/editions/${edition.id}/tts`);
+    } catch (e) {
+      speakWithBrowser(edition);
+      return;
+    }
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const body = await response.json();
+        detail = body && body.detail ? String(body.detail) : "";
+      } catch (e) { /* corps non JSON */ }
+      showBanner(
+        `🎙 Lecture avec la voix du navigateur (qualité réduite) — Piper est inactif : ${
+          detail || `erreur HTTP ${response.status}`
+        }. Voir TUTORIEL.md, section « Briefing vocal de qualité ».`,
+        "info"
+      );
+      speakWithBrowser(edition);
+      return;
+    }
+    try {
+      const blob = await response.blob();
+      const audio = new Audio(URL.createObjectURL(blob));
       briefingAudio = audio;
-      const release = () => { if (briefingAudio === audio) briefingAudio = null; };
+      const release = () => {
+        if (briefingAudio === audio) briefingAudio = null;
+        if (typeof URL !== "undefined" && URL.revokeObjectURL) URL.revokeObjectURL(audio.src);
+      };
       audio.onended = release;
       audio.onerror = () => {
         release();
@@ -1196,7 +1224,10 @@ function toggleBriefing(edition) {
         speakWithBrowser(edition);
       });
       return;
-    } catch (e) { /* pas d'Audio : on passe au navigateur */ }
+    } catch (e) {
+      speakWithBrowser(edition);
+      return;
+    }
   }
   speakWithBrowser(edition);
 }

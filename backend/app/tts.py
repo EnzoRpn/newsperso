@@ -74,6 +74,9 @@ def _run_piper(text: str, voice: str) -> bytes:
         str(voice),
         "--output_file",
         "-",
+        # petite respiration entre les phrases : plus naturel à l'écoute
+        "--sentence-silence",
+        "0.2",
     ]
     try:
         result = subprocess.run(
