@@ -33,15 +33,19 @@
 
 * { box-sizing: border-box; }
 
+html {
+  background: var(--bg);
+}
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.6;
 }
+/* le corps reste transparent : le ciel (aurore, étoiles) est peint derrière */
+body { background: transparent; }
 
 .hidden { display: none !important; }
 
@@ -1528,8 +1532,8 @@ body.paper-mode .explain p {
   z-index: -1;
   overflow: hidden;
   background:
-    radial-gradient(1200px 700px at 85% -10%, hsla(var(--ambiance), 70%, 24%, 0.35), transparent 65%),
-    radial-gradient(1000px 600px at -10% 110%, hsla(calc(var(--ambiance) + 130), 60%, 20%, 0.3), transparent 60%),
+    radial-gradient(1200px 700px at 85% -10%, hsla(var(--ambiance), 75%, 26%, 0.5), transparent 65%),
+    radial-gradient(1000px 600px at -10% 110%, hsla(calc(var(--ambiance) + 130), 65%, 22%, 0.42), transparent 60%),
     var(--bg);
 }
 
@@ -1539,7 +1543,7 @@ body.paper-mode .explain p {
   height: 55vmax;
   border-radius: 50%;
   filter: blur(90px);
-  opacity: 0.32;
+  opacity: 0.4;
   will-change: transform;
 }
 .aurora-a {
@@ -1595,8 +1599,20 @@ body.paper-mode .sky-stars { display: none; }
 body.paper-mode .sky { background: var(--bg); }
 body.paper-mode .live-clock #clock-time { color: var(--accent); }
 
-/* vue terminal : aurore discrète, accents néon */
-body.terminal-mode .aurora { opacity: 0.2; }
+/* vue terminal : aurore présente mais contenue, accents néon */
+body.terminal-mode .aurora { opacity: 0.3; }
+/* Grille façon salle de marché, à peine visible */
+body.terminal-mode .sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 80%);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .aurora, .sky-stars, .dot, .tl-now { animation: none !important; }
