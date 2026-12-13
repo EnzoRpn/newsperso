@@ -2147,3 +2147,11 @@ body.paper-mode .story-card { background: rgba(43, 37, 25, 0.55); }
 @media (prefers-reduced-motion: reduce) {
   #world-globe { cursor: default; }
 }
+
+/* légende du globe : ligne « Monde » (sujets globaux, hors globe) */
+.globe-legend li.globe-monde {
+  color: var(--text);
+  border: 1px solid var(--border);
+  background: rgba(13, 20, 33, 0.5);
+  font-style: italic;
+}

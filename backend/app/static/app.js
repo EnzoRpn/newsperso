@@ -1842,13 +1842,21 @@ let globeRaf = null;
 let globePaused = false;
 
 function globeCounts() {
+  // Compte par zone de l'édition affichée. Les sujets classés « Monde »
+  // (sujets globaux, non localisables) sont comptés à part : ils n'ont pas de
+  // point sur le globe mais restent visibles dans la légende.
   const source = (lastEdition && lastEdition.items) || [];
   const counts = new Map();
+  let monde = 0;
   for (const item of source) {
     const region = item.region || "Monde";
-    if (!GLOBE_POINTS[region]) continue;
+    if (!GLOBE_POINTS[region]) {
+      monde += 1;
+      continue;
+    }
     counts.set(region, (counts.get(region) || 0) + 1);
   }
+  counts.set("__monde", monde);
   return counts;
 }
 
@@ -1857,17 +1865,19 @@ function renderGlobe() {
   const canvas = document.getElementById("world-globe");
   if (!panel || !canvas) return;
   const counts = globeCounts();
-  let total = 0;
-  for (const count of counts.values()) total += count;
-  if (!total) {
+  const items = (lastEdition && lastEdition.items) || [];
+  if (!items.length) {
     panel.classList.add("hidden");
     return;
   }
   panel.classList.remove("hidden");
-  const max = Math.max(1, ...counts.values());
+  const zonedCounts = [...counts.entries()].filter(([key]) => key !== "__monde");
+  const max = Math.max(1, ...zonedCounts.map(([, count]) => count));
+  const mondeCount = counts.get("__monde") || 0;
   const legendZone = document.getElementById("globe-legend");
   if (legendZone) {
-    legendZone.innerHTML = Object.keys(GLOBE_POINTS)
+    legendZone.innerHTML = `<li class="globe-monde" title="Sujets globaux ou non localisables : ils n'ont pas de point sur le globe mais restent dans l'édition">🌍 Monde (sujets globaux) <span class="map-count">${mondeCount}</span></li>`
+      + Object.keys(GLOBE_POINTS)
       .map((region) => {
         const count = counts.get(region) || 0;
         return `<li class="${count ? "globe-on" : "globe-off"}" data-globe-region="${esc(region)}" title="Filtrer l'édition sur ${esc(region)}">${esc(region)} <span class="map-count">${count}</span></li>`;
