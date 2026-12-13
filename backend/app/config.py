@@ -105,6 +105,7 @@ class Config:
     ntfy_token: str = ""
     ntfy_event_minutes: int = 30
     retention_days: int = 0
+    password: str = ""
     feeds: tuple[tuple[str, str], ...] = DEFAULT_FEEDS
 
     @property
@@ -148,5 +149,6 @@ def load_config() -> Config:
             5, min(240, int(os.environ.get("NTFY_EVENT_MINUTES", "30")))
         ),
         retention_days=max(0, int(os.environ.get("RETENTION_DAYS", "0"))),
+        password=os.environ.get("APP_PASSWORD", "").strip(),
         feeds=feeds,
     )

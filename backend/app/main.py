@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
+import html
 import io
 import logging
 import sqlite3
@@ -15,8 +18,8 @@ from zoneinfo import ZoneInfo
 import httpx
 import qrcode
 import qrcode.image.svg
-from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import PlainTextResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import load_config
@@ -513,4 +516,142 @@ async def api_generate() -> dict:
     return {"started": True}
 
 
+
+
+# ══════════ Flux RSS de sortie : lire les éditions dans un lecteur externe ══════════
+
+
+@app.get("/feed.xml")
+def api_feed(request: Request) -> Response:
+    """Flux RSS des dernières éditions (FreshRSS, Thunderbird, netvibes…)."""
+    editions = list_editions(config.db_path)[:10]
+    base = str(request.base_url).rstrip("/")
+    items: list[str] = []
+    for edition in editions:
+        title = f"Newsletter Monde — {edition['edition_date']}"
+        link = f"{base}/api/editions/{edition['id']}"
+        description = html.escape(
+            f"{edition['headline']}",
+        )
+        items.append(
+            "<item>"
+            f"<title>{html.escape(title)}</title>"
+            f"<link>{html.escape(link)}</link>"
+            f"<guid>{html.escape(link)}</guid>"
+            f"<pubDate>{_rss_date(edition['edition_date'])}</pubDate>"
+            f"<description>{description}</description>"
+            "</item>"
+        )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0"><channel>'
+        f"<title>{html.escape('newsperso — Newsletter Monde')}</title>"
+        f"<link>{html.escape(base)}</link>"
+        "<description>Votre briefing quotidien sur le monde, 100 % local.</description>"
+        "<language>fr</language>"
+        + "".join(items)
+        + "</channel></rss>"
+    )
+    return Response(content=xml, media_type="application/rss+xml; charset=utf-8")
+
+
+def _rss_date(edition_date: str) -> str:
+    """Date RFC 822 pour le RSS (12:00 UTC, l'heure exacte importe peu)."""
+    try:
+        moment = datetime.strptime(edition_date, "%Y-%m-%d").replace(tzinfo=UTC)
+    except ValueError:
+        moment = datetime.now(UTC)
+    return moment.strftime("%a, %d %b %Y 12:00:00 +0000")
+
+
+# ══════════ Accès protégé : APP_PASSWORD (optionnel, pour exposition hors LAN) ══════════
+
+AUTH_COOKIE = "newsperso_auth"
+
+
+def _auth_token() -> str:
+    """Jeton de session dérivé du mot de passe (aucun stockage côté serveur)."""
+    return hashlib.sha256(f"newsperso:{config.password}".encode()).hexdigest()[:32]
+
+
+def _is_authed(request: Request) -> bool:
+    return hmac.compare_digest(
+        request.cookies.get(AUTH_COOKIE, ""), _auth_token()
+    )
+
+
+_LOGIN_PAGE = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>newsperso — connexion</title><style>
+  * {{ box-sizing: border-box; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: #070b13; color: #eef2f9; display: flex; align-items: center;
+         justify-content: center; min-height: 100vh; margin: 0; }}
+  .box {{ background: #0d1421; border: 1px solid #1f2c44; border-radius: 16px;
+         padding: 2.2rem 2.4rem; width: min(380px, 92vw); }}
+  h1 {{ margin: 0 0 0.3rem; font-size: 1.4rem; }}
+  p {{ margin: 0 0 1.4rem; color: #9fb0c8; font-size: 0.85rem; }}
+  input {{ width: 100%; padding: 0.65rem 0.8rem; border-radius: 10px;
+          border: 1px solid #1f2c44; background: #121b2c; color: #eef2f9;
+          font-size: 1rem; }}
+  button {{ width: 100%; margin-top: 0.9rem; padding: 0.7rem; border: none;
+           border-radius: 10px; background: linear-gradient(135deg, #f2bc55, #d99a2b);
+           color: #10131a; font-weight: 700; font-size: 1rem; cursor: pointer; }}
+  .err {{ color: #f0654a; font-size: 0.85rem; margin-top: 0.8rem; }}
+</style></head><body>
+  <form class="box" method="post" action="/login">
+    <h1>📰 newsperso</h1>
+    <p>Cette instance est protégée — saisissez le mot de passe (APP_PASSWORD).</p>
+    <input type="password" name="password" placeholder="Mot de passe" autofocus required>
+    <button type="submit">Entrer</button>
+    {error}
+  </form>
+</body></html>"""
+
+
+@app.get("/login")
+async def login_page() -> Response:
+    return Response(content=_LOGIN_PAGE.format(error=""), media_type="text/html; charset=utf-8")
+
+
+@app.post("/login")
+async def login_submit(request: Request) -> Response:
+    form = await request.form()
+    password = str(form.get("password", ""))
+    if hmac.compare_digest(password, config.password):
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(
+            AUTH_COOKIE,
+            _auth_token(),
+            max_age=60 * 60 * 24 * 30,
+            httponly=True,
+            samesite="lax",
+        )
+        return response
+    return Response(
+        content=_LOGIN_PAGE.format(
+            error='<p class="err">Mot de passe incorrect — réessayez.</p>'
+        ),
+        media_type="text/html; charset=utf-8",
+        status_code=401,
+    )
+
+
+@app.middleware("http")
+async def _auth_gate(request: Request, call_next):
+    """Si APP_PASSWORD est défini, tout ce qui porte des données exige la session."""
+    if not config.password:
+        return await call_next(request)
+    path = request.url.path
+    # la page de connexion et les assets sans donnée restent ouverts
+    if path in ("/login", "/style.css", "/app.js", "/favicon.ico"):
+        return await call_next(request)
+    if _is_authed(request):
+        return await call_next(request)
+    if path.startswith("/api/") or path == "/feed.xml":
+        return JSONResponse(status_code=401, content={"detail": "Authentification requise"})
+    return RedirectResponse("/login", status_code=303)
+
+
+# le montage statique vient en dernier : il n'intercepte pas /feed.xml ni /login
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

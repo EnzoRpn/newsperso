@@ -230,3 +230,103 @@ def test_calendar_endpoint_filters_upcoming(tmp_path, monkeypatch) -> None:
     assert [event["title"] for event in events] == ["Federal Funds Rate"]
     assert events[0]["country"] == "USD"
     assert events[0]["datetime_iso"] == "2030-01-15T19:00:00+01:00"
+
+
+async def test_feed_xml_lists_editions(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.config import Config
+    from app.database import init_db, save_edition
+    from app.llm import Digest, DigestItem
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    digest = Digest(
+        headline="Journée dense & riche.",
+        essential=["Un."],
+        items=[
+            DigestItem(
+                topic="Économie",
+                title="BCE : tensions",
+                summary="La BCE a signalé des tensions.",
+                source_name="Le Monde",
+                source_url="https://example.com/bce",
+            )
+        ],
+        explain_title="Pourquoi ?",
+        explain_body="Explication.",
+    )
+    save_edition(db, digest, "# M", "ollama", "mistral")
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        response = client.get("/feed.xml")
+        assert response.status_code == 200
+        assert "rss" in response.headers["content-type"]
+        body = response.text
+        assert '<rss version="2.0">' in body
+        assert "Newsletter Monde —" in body
+        assert "Journée dense &amp; riche." in body  # échappé pour le XML
+
+
+async def test_password_gate_and_login(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.config import Config
+    from app.database import init_db, list_editions
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    monkeypatch.setattr(
+        "app.main.config",
+        Config(data_dir=tmp_path, tape_on_startup=False, password="s3cret"),
+    )
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        # sans session : les données sont verrouillées, la page racine redirige
+        assert client.get("/api/editions").status_code == 401
+        assert client.get("/feed.xml").status_code == 401
+        page = client.get("/", follow_redirects=False)
+        assert page.status_code == 303
+        assert page.headers["location"] == "/login"
+
+        # mauvais mot de passe : 401 avec la page de connexion
+        refused = client.post("/login", data={"password": "wrong"})
+        assert refused.status_code == 401
+        assert "incorrect" in refused.text
+
+        # bon mot de passe : cookie de session posé, accès complet
+        accepted = client.post("/login", data={"password": "s3cret"}, follow_redirects=False)
+        assert accepted.status_code == 303
+        authed = client.get("/api/editions")
+        assert authed.status_code == 200
+        assert authed.json() == list_editions(db)
+
+        # les assets sans donnée restent accessibles sans session
+        fresh = TestClient(main_module.app)
+        with fresh:
+            assert fresh.get("/app.js").status_code == 200
+            assert fresh.get("/style.css").status_code == 200
+            assert fresh.get("/login").status_code == 200
+
+
+async def test_no_password_means_open_access(tmp_path, monkeypatch) -> None:
+    import app.main as main_module
+    from app.config import Config
+    from app.database import init_db
+
+    db = tmp_path / "newsperso.db"
+    init_db(db)
+    monkeypatch.setattr(
+        "app.main.config", Config(data_dir=tmp_path, tape_on_startup=False)
+    )
+
+    from fastapi.testclient import TestClient
+
+    with TestClient(main_module.app) as client:
+        assert client.get("/api/editions").status_code == 200
+        assert client.get("/").status_code == 200
