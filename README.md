@@ -142,6 +142,13 @@ WantedBy=multi-user.target
   matières premières) avec mini-graphiques d'historique — indépendant des éditions.
   **Cliquez sur une carte** pour ouvrir le graphique détaillé sur un mois (courbe,
   zone colorée, min/max, dates, source).
+- **Horloge des places financières** : Paris, Londres, New York et Tokyo avec leur
+  heure locale et leur statut de séance (point vert pulsant = OUVERT) calculé 100 %
+  localement (fuseaux horaires du navigateur, week-ends gérés). Présente aussi dans
+  la diapositive « horloge » du mode TV.
+- **Alertes sonores de salle de marché** : bouton 🔊 en haut à droite — un bip
+  (WebAudio, généré localement, aucun fichier) accompagne les franchissements de
+  seuils de votre watchlist. Coupé par défaut, mémorisé d'une visite à l'autre.
 - **Fil marchés & monde** : liste des derniers titres, source et ancienneté, sans synthèse.
   Des **onglets de catégorie** (Éco / Marchés / Géopolitique / Monde) filtrent le fil côté
   client ; chaque titre est classé automatiquement par mots-clés (FR + EN) à l'arrivée.

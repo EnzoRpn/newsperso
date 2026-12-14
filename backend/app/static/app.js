@@ -1668,6 +1668,15 @@ function paletteItems(query) {
     { icon: "📰", label: "Basculer le mode papier journal", type: "action", run: () => paperBtn.click() },
     { icon: "📺", label: "Mode TV plein écran (rotation automatique)", type: "action", run: () => enterTvMode() },
     { icon: "🔔", label: "Activer les notifications navigateur", type: "action", run: () => requestNotifyPermission() },
+    {
+      icon: soundEnabled() ? "🔇" : "🔊",
+      label: soundEnabled() ? "Couper les alertes sonores" : "Activer les alertes sonores (bip de salle de marché)",
+      type: "action",
+      run: () => {
+        setSoundEnabled(!soundEnabled());
+        if (soundEnabled()) playAlertTick();
+      },
+    },
   ];
   if (lastEdition) {
     actions.push({
@@ -1905,6 +1914,137 @@ function observeReveals() {
 
 tickClock();
 setInterval(tickClock, 1000);
+
+/* ---------- Places financières : heures locales + ouvert/fermé (Bloomberg) ---------- */
+
+const MARKET_PLACES = [
+  { label: "Paris", flag: "\ud83c\uddeb\ud83c\uddf7", tz: "Europe/Paris", open: 9 * 60, close: 17 * 60 + 30 },
+  { label: "Londres", flag: "\ud83c\uddec\ud83c\udde7", tz: "Europe/London", open: 8 * 60, close: 16 * 60 + 30 },
+  { label: "New York", flag: "\ud83c\uddfa\ud83c\uddf8", tz: "America/New_York", open: 9 * 60 + 30, close: 16 * 60 },
+  { label: "Tokyo", flag: "\ud83c\uddef\ud83c\uddf5", tz: "Asia/Tokyo", open: 9 * 60, close: 15 * 60 },
+];
+
+function zoneParts(tz, now) {
+  // Renvoie {weekday, minutes} dans le fuseau demandé, ou null si Intl.timeZone
+  // n'est pas disponible (navigateur ancien).
+  try {
+    const parts = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: tz,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const pick = (type) => (parts.find((p) => p.type === type) || {}).value || "";
+    const h = Number(pick("hour"));
+    const m = Number(pick("minute"));
+    if (!isFinite(h) || !isFinite(m)) return null;
+    return { weekday: pick("weekday"), minutes: h * 60 + m, label: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` };
+  } catch (e) {
+    return null;
+  }
+}
+
+function marketState(place, now) {
+  const parts = zoneParts(place.tz, now);
+  if (!parts) return null;
+  const closedDays = ["sam.", "dim."];
+  const open = !closedDays.includes(parts.weekday) && parts.minutes >= place.open && parts.minutes < place.close;
+  return { open, time: parts.label };
+}
+
+function marketClockHtml() {
+  const now = new Date();
+  const chips = [];
+  for (const place of MARKET_PLACES) {
+    const state = marketState(place, now);
+    if (!state) continue;
+    chips.push(
+      `<span class="market-chip${state.open ? " open" : ""}" title="${esc(place.label)} — séance ${state.open ? "ouverte" : "fermée"} (heure locale ${state.time})">
+        <span class="market-dot" aria-hidden="true"></span>
+        <span class="market-flag">${place.flag}</span>
+        <span class="market-label">${esc(place.label)}</span>
+        <span class="market-time">${state.time}</span>
+        <span class="market-status">${state.open ? "OUVERT" : "FERMÉ"}</span>
+      </span>`
+    );
+  }
+  return chips.join("");
+}
+
+function renderMarketClock() {
+  const zone = document.getElementById("market-clock");
+  if (!zone) return;
+  const html = marketClockHtml();
+  zone.classList.toggle("hidden", !html);
+  if (html) zone.innerHTML = html;
+}
+renderMarketClock();
+setInterval(renderMarketClock, 30000);
+
+/* ---------- Alertes sonores : bip de salle de marché (WebAudio, 100 % local) ---------- */
+
+function soundEnabled() {
+  try {
+    return localStorage.getItem("newsperso-sound") === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function setSoundEnabled(on) {
+  try {
+    localStorage.setItem("newsperso-sound", on ? "1" : "0");
+  } catch (e) { /* stockage indisponible */ }
+  renderSoundButton();
+}
+
+function playAlertTick() {
+  if (!soundEnabled()) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (typeof Ctx === "undefined") return;
+    playAlertTick._ctx = playAlertTick._ctx || new Ctx();
+    const ctx = playAlertTick._ctx;
+    if (ctx.resume) ctx.resume();
+    const t0 = ctx.currentTime;
+    [0, 0.16].forEach((offset, index) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = index ? 1318 : 880;
+      gain.gain.setValueAtTime(0.0001, t0 + offset);
+      gain.gain.exponentialRampToValueAtTime(0.14, t0 + offset + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.15);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0 + offset);
+      osc.stop(t0 + offset + 0.17);
+    });
+  } catch (e) { /* audio indisponible : silence volontaire */ }
+}
+
+function renderSoundButton() {
+  const btn = document.getElementById("btn-sound");
+  if (!btn) return;
+  const on = soundEnabled();
+  btn.textContent = on ? "\ud83d\udd0a" : "\ud83d\udd07";
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.title = on
+    ? "Alertes sonores activées (bip de salle de marché sur seuil watchlist) — cliquer pour couper"
+    : "Alertes sonores coupées — cliquer pour activer le bip de salle de marché (100 % local)";
+}
+
+const soundBtn = document.getElementById("btn-sound");
+if (soundBtn) {
+  soundBtn.addEventListener("click", () => {
+    const next = !soundEnabled();
+    setSoundEnabled(next);
+    if (next) playAlertTick(); // feedback immédiat (geste utilisateur = autorisé)
+    showBanner(next ? "\ud83d\udd0a Alertes sonores activées : un bip de salle de marché accompagnera les franchissements de seuils." : "\ud83d\udd07 Alertes sonores coupées.", "info");
+  });
+}
+renderSoundButton();
 setAmbiance();
 setInterval(setAmbiance, 600000);
 observeReveals();
@@ -2126,6 +2266,7 @@ function tvSlides() {
     kind: "horloge",
     html: `<p class="tv-kicker">${esc(now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</p>
       <p class="tv-clock">${esc(now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))}</p>
+      <p class="tv-places">${marketClockHtml()}</p>
       <p class="tv-headline">${esc(lastEdition && lastEdition.headline ? lastEdition.headline : "newsperso — l'observatoire du monde")}</p>`,
   });
   if (lastLiveIndicators && lastLiveIndicators.length) {
@@ -2543,6 +2684,7 @@ function checkWatchlist(indicators) {
     const message = `${indicator.label} a franchi votre seuil : ${formatIndicatorValue(indicator)} (${rule.direction === "below" ? "≤" : "≥"} ${rule.threshold})`;
     showBanner(`🔔 Alerte : ${message}`);
     sendNotification("Alerte de seuil franchie", message);
+    playAlertTick();
   }
 }
 

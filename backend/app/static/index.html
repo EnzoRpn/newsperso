@@ -33,6 +33,7 @@
       <button id="btn-tv" class="btn-ghost" title="Mode TV : rotation automatique des infos plein écran (horloge géante, marchés, fil, échéances)">📺 TV</button>
       <button id="btn-paper" class="btn-ghost" title="Bascule le thème journal (fond crème, typographie serif)">📜 Mode papier</button>
       <button id="btn-terminal" class="btn-ghost" title="Bascule l'affichage plein écran façon terminal">🖥 Vue terminal</button>
+      <button id="btn-sound" class="btn-ghost" title="Alertes sonores : bip de salle de marché quand un seuil de votre watchlist est franchi (100 % local, WebAudio)">🔇</button>
       <button id="btn-generate" class="btn-primary">
         <span class="btn-label">Générer maintenant</span>
       </button>
@@ -79,6 +80,7 @@
       <section id="agenda-today" class="agenda hidden" aria-label="Échéances du jour"></section>
       <section id="day-timeline" class="day-timeline hidden" aria-label="Frise du jour"></section>
       <section id="tape" class="tape hidden" aria-label="Fil d'actualité en continu"></section>
+      <section id="market-clock" class="market-clock hidden" aria-label="Places financières : heures locales et statut d'ouverture"></section>
       <section id="indicators-live" class="indicators hidden"></section>
       <div id="tape-search-wrap" class="tape-search hidden">
         <input id="tape-search" type="search" placeholder="Rechercher dans le fil…" aria-label="Rechercher dans le fil" />
@@ -99,6 +101,7 @@
 
   <footer class="page-foot" aria-hidden="true">
     <span>newsperso · l'observatoire du monde — 100 % local, aucune donnée ne sort de votre machine</span>
+    <span class="foot-hints">Ctrl+K palette · 📺 TV · 🔊 alertes sonores</span>
   </footer>
 
   <div id="tv-overlay" class="tv-overlay hidden" role="dialog" aria-modal="true" aria-label="Mode TV"></div>

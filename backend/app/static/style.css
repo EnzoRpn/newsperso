@@ -938,6 +938,58 @@ body.terminal-mode #agenda-today { grid-column: 1 / -1; }
   opacity: 0.9;
 }
 
+/* ---- Places financières (horloge des marchés) ---- */
+.market-clock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: center;
+  margin: 0.9rem auto 0.2rem;
+  max-width: 1200px;
+  padding: 0 1rem;
+}
+.market-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: var(--glass);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.market-chip .market-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.market-chip.open .market-dot {
+  background: var(--ok);
+  animation: market-pulse 2.2s ease-in-out infinite;
+}
+.market-chip .market-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-weight: 600;
+}
+.market-chip .market-status {
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+.market-chip.open .market-status { color: var(--ok); }
+@keyframes market-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 118, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(34, 211, 118, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .market-chip.open .market-dot { animation: none; }
+}
+.foot-hints { display: block; margin-top: 0.3rem; font-size: 0.72rem; color: var(--text-faint); }
+
 /* ---------- Grand graphique détaillé ---------- */
 
 .indicator-card {
@@ -2027,6 +2079,14 @@ body.tv-open, body.story-open { overflow: hidden; }
   font-size: clamp(0.9rem, 2vw, 1.2rem);
   margin: 0 0 6px;
 }
+.tv-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+  margin: 1.2rem 0 0;
+}
+.tv-places .market-chip { font-size: 0.95rem; padding: 0.45rem 1rem; }
 .tv-clock {
   font-size: clamp(4rem, 16vw, 11rem);
   font-weight: 700;
