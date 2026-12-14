@@ -5,7 +5,7 @@ from __future__ import annotations
 # Marqueur de build : affiché dans l'UI et renvoyé par /api/status.
 # Sert à vérifier à distance que le conteneur tourne bien sur la dernière image
 # (docker compose up -d sans --build garde l'ancienne image !).
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 
 import asyncio
 import hashlib
