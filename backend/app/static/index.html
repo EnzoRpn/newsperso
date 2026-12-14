@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <title>newsperso — L'Observatoire du monde</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2322d3ee'/><stop offset='1' stop-color='%23e8b04b'/></linearGradient></defs><circle cx='50' cy='50' r='44' fill='none' stroke='url(%23g)' stroke-width='7'/><circle cx='50' cy='50' r='15' fill='url(%23g)'/></svg>" />
+</head>
+<body>
+  <!-- Ambiance : aurore d'arrière-plan (teinte pilotée par l'heure) + voile stellaire -->
+  <div class="sky" aria-hidden="true">
+    <div class="sky-stars"></div>
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 100 100" width="30" height="30"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#e8b04b"/></linearGradient></defs><circle cx="50" cy="50" r="42" fill="none" stroke="url(#bm)" stroke-width="8"/><circle cx="50" cy="50" r="16" fill="url(#bm)"/></svg></span>
+      <div>
+        <h1>newsperso</h1>
+        <p class="brand-sub">L'observatoire du monde<span class="app-version" id="app-version"></span></p>
+      </div>
+      <span class="live-clock" id="live-clock" aria-label="Heure locale"><span id="clock-time">--:--:--</span><span id="clock-date"></span></span>
+    </div>
+    <div class="topbar-right">
+      <div id="status-pill" class="status-pill" title="Chargement…">
+        <span class="dot"></span><span id="status-text">Chargement…</span>
+      </div>
+      <button id="btn-tv" class="btn-ghost" title="Mode TV : rotation automatique des infos plein écran (horloge géante, marchés, fil, échéances)">📺 TV</button>
+      <button id="btn-paper" class="btn-ghost" title="Bascule le thème journal (fond crème, typographie serif)">📜 Mode papier</button>
+      <button id="btn-terminal" class="btn-ghost" title="Bascule l'affichage plein écran façon terminal">🖥 Vue terminal</button>
+      <button id="btn-sound" class="btn-ghost" title="Alertes sonores : bip de salle de marché quand un seuil de votre watchlist est franchi (100 % local, WebAudio)">🔇</button>
+      <button id="btn-generate" class="btn-primary">
+        <span class="btn-label">Générer maintenant</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <h2 class="sidebar-title">Éditions</h2>
+      <div class="search-wrap">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="Rechercher dans les archives…"
+          autocomplete="off"
+        />
+      </div>
+      <nav id="search-results" class="search-results hidden" aria-label="Résultats de recherche"></nav>
+      <nav id="editions-list" class="editions-list" aria-label="Liste des éditions"></nav>
+      <section id="errors-panel" class="errors-panel hidden">
+        <h3>Erreurs récentes</h3>
+        <p class="panel-hint">Cliquez sur un code (ex. HTTP-502) pour le copier et me le transmettre.</p>
+        <ul id="errors-list"></ul>
+      </section>
+      <section id="favs-panel" class="favs-panel hidden">
+        <h3>★ À lire plus tard</h3>
+        <p class="panel-hint">Vos articles marqués d'une étoile, conservés dans ce navigateur.</p>
+        <ul id="favs-list"></ul>
+      </section>
+    </aside>
+
+    <section id="content" class="content">
+      <section id="mood-band" class="mood-band hidden" aria-label="Température du monde"></section>
+      <section id="globe-panel" class="globe-panel hidden" aria-label="Globe des actualités">
+        <div class="globe-canvas-wrap"><canvas id="world-globe" width="360" height="360" aria-label="Globe 3D : rotation lente, points lumineux aux régions qui font l'actualité. Cliquez sur une zone pour filtrer le fil."></canvas></div>
+        <div class="globe-side">
+          <h3>🌍 L'actualité en orbite</h3>
+          <p class="panel-hint">Le globe tourne seul. Chaque halo est une zone : sa taille suit le nombre d'informations de l'édition affichée. Cliquez sur un point ou la légende pour filtrer l'édition. Les sujets globaux classés « Monde » n'ont pas de point sur le globe — leur nombre figure en tête de légende.</p>
+          <ul id="globe-legend" class="globe-legend"></ul>
+        </div>
+      </section>
+      <section id="agenda-today" class="agenda hidden" aria-label="Échéances du jour"></section>
+      <section id="day-timeline" class="day-timeline hidden" aria-label="Frise du jour"></section>
+      <section id="tape" class="tape hidden" aria-label="Fil d'actualité en continu"></section>
+      <section id="market-clock" class="market-clock hidden" aria-label="Places financières : heures locales et statut d'ouverture"></section>
+      <section id="indicators-live" class="indicators hidden"></section>
+      <div id="tape-search-wrap" class="tape-search hidden">
+        <input id="tape-search" type="search" placeholder="Rechercher dans le fil…" aria-label="Rechercher dans le fil" />
+      </div>
+      <section id="tape-list" class="tape-list hidden"></section>
+      <section id="calendar-panel" class="calendar hidden"></section>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">🗞️</div>
+        <h2>Aucune édition pour l'instant</h2>
+        <p id="empty-help">
+          Cliquez sur <strong>Générer maintenant</strong> pour créer votre première
+          édition, ou attendez la prochaine parution programmée.
+        </p>
+      </div>
+      <article id="edition" class="edition hidden"></article>
+    </section>
+  </main>
+
+  <footer class="page-foot" aria-hidden="true">
+    <span>newsperso · l'observatoire du monde — 100 % local, aucune donnée ne sort de votre machine</span>
+    <span class="foot-hints">Ctrl+K palette · 📺 TV · 🔊 alertes sonores</span>
+  </footer>
+
+  <div id="tv-overlay" class="tv-overlay hidden" role="dialog" aria-modal="true" aria-label="Mode TV"></div>
+  <div id="story-overlay" class="story-overlay hidden" role="dialog" aria-modal="true" aria-label="Mode récit"></div>
+  <div id="error-overlay" class="error-overlay hidden" role="dialog" aria-modal="true" aria-label="Rapport d'erreur"></div>
+  <div id="focus-overlay" class="focus-overlay hidden" role="dialog" aria-modal="true" aria-label="Lecture immersive"></div>
+  <div id="command-palette" class="command-palette hidden" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+    <div class="palette-box">
+      <input id="palette-input" type="search" placeholder="Rechercher une info, un indicateur, une action… (Ctrl+K)" autocomplete="off" />
+      <div id="palette-results" class="palette-results"></div>
+      <p class="palette-hint">↑↓ naviguer · Entrée ouvrir · Échap fermer</p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
